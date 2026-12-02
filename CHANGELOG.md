@@ -1,6 +1,12 @@
 # Changelog
 
-## 2026.12.1 - 2026-12-01
+## Unreleased
+
+### Dependencies
+
+- Bump the pm-toolchain group with 4 updates
+
+## 2026.12.1 - 2026-12-02
 
 ### Dependencies
 
