@@ -4,7 +4,7 @@
 
 ### Dependencies
 
-- Bump cross-spawn from 7.0.6 to 7.1.2
+- Bump cross-spawn from 7.0.6 to 7.1.2 ([#244](https://github.com/unbraind/pm-graph/pull/244))
 - Bump the dependencies group with 2 updates ([#239](https://github.com/unbraind/pm-graph/pull/239))
 - Bump unbraind/pm-ops/.github/workflows/daily-release.yml from 2026.11.22 to 2026.11.27 ([#242](https://github.com/unbraind/pm-graph/pull/242))
 
