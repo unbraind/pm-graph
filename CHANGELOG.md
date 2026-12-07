@@ -4,6 +4,7 @@
 
 ### Dependencies
 
+- Bump tar and @unbrained/pm-cli ([#247](https://github.com/unbraind/pm-graph/pull/247))
 - Bump unbraind/pm-ops/.github/workflows/daily-release.yml
 
 ## 2026.12.1 - 2026-12-02
