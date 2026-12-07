@@ -1,6 +1,12 @@
 # Changelog
 
-## 2026.12.1 - 2026-12-01
+## Unreleased
+
+### Dependencies
+
+- Bump unbraind/pm-ops/.github/workflows/daily-release.yml
+
+## 2026.12.1 - 2026-12-02
 
 ### Dependencies
 
