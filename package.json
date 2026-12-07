@@ -34,8 +34,8 @@
     "neo4j-driver": "^6.2.0"
   },
   "devDependencies": {
-    "@babel/eslint-parser": "8.1.2",
-    "@babel/plugin-syntax-typescript": "8.0.3",
+    "@babel/eslint-parser": "8.1.5",
+    "@babel/plugin-syntax-typescript": "8.1.5",
     "@types/node": "26.6.11",
     "@unbrained/pm-cli": "2026.12.3",
     "@viz-js/viz": "3.31.0",
