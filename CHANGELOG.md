@@ -4,7 +4,8 @@
 
 ### Dependencies
 
-- Bump the dependencies group across 1 directory with 2 updates
+- Bump the dependencies group across 1 directory with 2 updates ([#249](https://github.com/unbraind/pm-graph/pull/249))
+- Bump the codeql-action group across 1 directory with 2 updates
 - Bump tar and @unbrained/pm-cli ([#247](https://github.com/unbraind/pm-graph/pull/247))
 
 ## 2026.12.1 - 2026-12-02
