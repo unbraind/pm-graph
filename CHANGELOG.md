@@ -4,6 +4,7 @@
 
 ### Dependencies
 
+- Bump the dependencies group across 1 directory with 2 updates ([#249](https://github.com/unbraind/pm-graph/pull/249))
 - Bump minimatch from 11.0.9 to 11.0.10
 - Bump tar and @unbrained/pm-cli ([#247](https://github.com/unbraind/pm-graph/pull/247))
 
