@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Use pm-ops' shared changelog date verifier export ([pm-graph-shared-changelog-date](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/chores/pm-graph-shared-changelog-date.toon))
+
 ## 2026.12.8 - 2026-12-08
 
 ### Dependencies
