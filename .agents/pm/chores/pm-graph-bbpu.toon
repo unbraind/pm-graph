@@ -6,11 +6,12 @@ status: open
 priority: 2
 tags[1]: "gh:unbraind/pm-changelog#525"
 created_at: "2026-12-15T12:37:04.633Z"
-updated_at: "2026-12-15T12:56:44.430Z"
+updated_at: "2026-12-15T13:02:49.600Z"
 author: codex-agent
-comments[2]{created_at,author,text}:
+comments[3]{created_at,author,text}:
   "2026-12-15T12:37:37.614Z",codex-agent,Reproduced shifted release headings on current main by comparing first-parent tags with their own changelog sections. Pin pm-changelog 2026.12.15 and use the exact original tag for each reviewed section with an empty relocation map. Preserve every published reference and the other release blocks.
   "2026-12-15T12:56:40.958Z",codex-agent,"Isolated behavioral revert: reverting just the changelog made all 2 tag assertions fail. Restoring it passed each. Removing only the override map made changelog:check exit 1 on the published changes, and restoring the map passed. Pinned PM linked test passed. Preview receipts matched across npm, Bun, PM JSON and decoded TOON. Byte audit against main: empty original-tag diffs: 2 empty other-published-section diffs: 78 preserved URL occurrences: 180 distinct URLs: 180. Typecheck, lint, build and test build passed. Targeted Node run: tests 165,pass 165,fail 0,skipped 0."
+  "2026-12-15T13:02:46.937Z",codex-agent,"Use the tagged blob through Git's checkout filters in the tag regression, as in batch 1. In a disposable CRLF checkout, 2 tag assertions failed with the earlier raw Git read and 2 passed with the filtered read. The Node targeted gates and pinned PM linked test passed again. The independent release audit verifies the original tag bytes directly."
 files[3]{path,scope}:
   package-lock.json,project
   package.json,project

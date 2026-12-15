@@ -11,18 +11,18 @@ const releases = [
 ] as const;
 
 /** Extract a release block through the next release heading, including spacing. */
-function section(markdown: string, version: string): Buffer {
-  const headings = [...markdown.matchAll(/^## (\d+\.\d+\.\d+(?:-\d+)?)(?= - |\r?$)/gmu)];
+function section(markdown: Buffer, version: string): Buffer {
+  const headings = [...markdown.toString("latin1").matchAll(/^## (\d+\.\d+\.\d+(?:-\d+)?)(?= - |\r?$)/gmu)];
   const index = headings.findIndex((heading) => heading[1] === version);
   const heading = headings[index];
   assert.ok(heading, `missing release ${version}`);
-  return Buffer.from(markdown.slice(heading.index, headings[index + 1]?.index));
+  return markdown.subarray(heading.index, headings[index + 1]?.index);
 }
 
 for (const [version, tag] of releases) {
   test(`${version} matches its release tag byte for byte`, () => {
-    const published = execFileSync("git", ["show", `refs/tags/${tag}:CHANGELOG.md`], { cwd: root, encoding: "utf8" });
-    const current = readFileSync(resolve(root, "CHANGELOG.md"), "utf8");
+    const published = execFileSync("git", ["cat-file", "--filters", `refs/tags/${tag}:CHANGELOG.md`], { cwd: root });
+    const current = readFileSync(resolve(root, "CHANGELOG.md"));
     assert.equal(section(current, version).compare(section(published, version)), 0, `release section differs from ${tag}`);
   });
 }
