@@ -1,10 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2026.12.16 - 2026-12-16
 
 ### Other
 
 - Restore the published release changelog sections ([pm-graph-bbpu](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/chores/pm-graph-bbpu.toon))
+
+### Dependencies
+
+- Bump eslint ([#267](https://github.com/unbraind/pm-graph/pull/267))
+- Bump the pm-toolchain group with 3 updates ([#266](https://github.com/unbraind/pm-graph/pull/266))
 
 ## 2026.12.15 - 2026-12-15
 
