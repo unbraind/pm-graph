@@ -2,12 +2,17 @@ id: pm-graph-bbpu
 title: Restore the published release changelog sections
 description: Batch 2 of pm-changelog issue 525. Restore the exact original tag sections and preserve every published reference and every other release section.
 type: Chore
-status: open
+status: closed
 priority: 2
 tags[1]: "gh:unbraind/pm-changelog#525"
 created_at: "2026-12-15T12:37:04.633Z"
-updated_at: "2026-12-15T13:02:49.600Z"
+updated_at: "2026-12-15T13:25:12.843Z"
+closed_at: "2026-12-15T13:25:12.823Z"
+completed_at: "2026-12-15T13:25:12.823Z"
 author: codex-agent
+resolution: Implemented and merged in #263 (0ca7052).
+expected_result: The change described by this item is on main.
+actual_result: "Merged in #263 as 0ca7052; checks successful at head 87062dc: CodeQL, codeql, semgrep-cloud-platform/scan, test (22), test (26), windows-prepare-lifecycle."
 comments[3]{created_at,author,text}:
   "2026-12-15T12:37:37.614Z",codex-agent,Reproduced shifted release headings on current main by comparing first-parent tags with their own changelog sections. Pin pm-changelog 2026.12.15 and use the exact original tag for each reviewed section with an empty relocation map. Preserve every published reference and the other release blocks.
   "2026-12-15T12:56:40.958Z",codex-agent,"Isolated behavioral revert: reverting just the changelog made all 2 tag assertions fail. Restoring it passed each. Removing only the override map made changelog:check exit 1 on the published changes, and restoring the map passed. Pinned PM linked test passed. Preview receipts matched across npm, Bun, PM JSON and decoded TOON. Byte audit against main: empty original-tag diffs: 2 empty other-published-section diffs: 78 preserved URL occurrences: 180 distinct URLs: 180. Typecheck, lint, build and test build passed. Targeted Node run: tests 165,pass 165,fail 0,skipped 0."
@@ -20,4 +25,5 @@ tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   node --test --test-concurrency=2 test/project-published-restoration.test.ts,project,codex-agent,"2026-12-15T12:38:11.732Z",local_mutation,fix/changelog-relocations-525-1215
 docs[1]{path,scope}:
   CHANGELOG.md,project
+close_reason: "Delivered by #263 \"Restore the published pm-graph changelog sections\" (merged as 0ca7052). Checks successful at the PR head 87062dc: CodeQL, codeql, semgrep-cloud-platform/scan, test (22), test (26), windows-prepare-lifecycle."
 body: ""

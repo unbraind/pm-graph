@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Restore the published release changelog sections ([pm-graph-bbpu](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/chores/pm-graph-bbpu.toon))
+
 ## 2026.12.15 - 2026-12-15
 
 No changes.
