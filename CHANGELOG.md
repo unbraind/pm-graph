@@ -32,7 +32,7 @@ No changes.
 - Bump the dependencies group across 1 directory with 2 updates ([#249](https://github.com/unbraind/pm-graph/pull/249))
 - Bump tar and @unbrained/pm-cli ([#247](https://github.com/unbraind/pm-graph/pull/247))
 
-## 2026.12.1 - 2026-12-02
+## 2026.12.1 - 2026-12-01
 
 ### Dependencies
 
@@ -68,7 +68,7 @@ No changes.
 
 - Bump the dependencies group across 1 directory with 3 updates ([#223](https://github.com/unbraind/pm-graph/pull/223))
 
-## 2026.11.15 - 2026-11-16
+## 2026.11.15 - 2026-11-15
 
 ### Dependencies
 
