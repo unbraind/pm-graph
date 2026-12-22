@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.22 - 2026-12-22
+
+### Dependencies
+
+- Bump the pm-github-workflows group across 1 directory with 2 updates ([#241](https://github.com/unbraind/pm-graph/pull/241))
+
 ## 2026.12.21 - 2026-12-21
 
 ### Dependencies
