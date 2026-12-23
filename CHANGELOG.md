@@ -1,10 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2026.12.23 - 2026-12-23
 
 ### Other
 
 - Move the release caller to the newest pm-ops daily-release pin ([pm-graph-release-caller-contract](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/tasks/pm-graph-release-caller-contract.toon))
+
+### Dependencies
+
+- Bump the pm-toolchain group with 3 updates ([#281](https://github.com/unbraind/pm-graph/pull/281))
+- Bump the codeql-action group across 1 directory with 2 updates ([#240](https://github.com/unbraind/pm-graph/pull/240))
 
 ## 2026.12.22 - 2026-12-22
 
