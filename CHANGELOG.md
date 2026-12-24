@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 2026.12.24 - 2026-12-24
 
 ### Dependencies
 
-- Bump the dependencies group across 1 directory with 2 updates
+- Bump pm-changelog ([#283](https://github.com/unbraind/pm-graph/pull/283))
+- Bump the dependencies group across 1 directory with 2 updates ([#277](https://github.com/unbraind/pm-graph/pull/277))
 
 ## 2026.12.23 - 2026-12-23
 
