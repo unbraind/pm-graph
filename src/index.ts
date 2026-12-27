@@ -38,6 +38,7 @@ import {
   type GlobalOptions,
   type ImportExportContext,
   type ItemMetadata,
+  resolveWorkspaceRelationshipKindRegistry,
 } from "@unbrained/pm-cli/sdk";
 import type { ExtensionCommandReadOutput } from "@unbrained/pm-cli/sdk/authoring";
 import { runGraph, type GraphCommandOptions } from "@unbrained/pm-cli/sdk/graph";
@@ -1573,7 +1574,8 @@ function readExportOption(options: Record<string, unknown>, ...keys: string[]): 
 // IN_RELEASE) and tag edges (TAGGED_WITH) are metadata, not dependencies — if
 // they were included, every item sharing a status or tag would appear linked,
 // producing meaningless cycles, components, and centrality. Filtering to
-// structural edges keeps cycle/path/critical-path results semantically honest.
+// structural edges keeps path and component results semantically honest. Cycles,
+// chains and execution order use fewer: see orderGraph.
 function isStructuralEdge(type: string): boolean {
   return type !== TAG_REL_TYPE && !FACET_REL_TYPES.has(type);
 }
@@ -1590,22 +1592,41 @@ function itemNodeIds(graph: Graph): Set<string> {
 /** Analytics edge in item-to-blocker direction, retaining its stored relation type. */
 type StructuralEdge = { from: string; to: string; type: string };
 
-/** Extract item-only analytics edges; BLOCKS stores the inverse dependency direction. */
+/**
+ * Read the ends of a relation as "waits for". pm stores some order relations the other way round: the source of BLOCKS,
+ * or of a kind such as "ships_before" that a package registers, comes first. The registry of the workspace knows them.
+ */
+function waitingEnds(): (rel: GraphRelationship) => { from: string; to: string } {
+  const kinds = resolveWorkspaceRelationshipKindRegistry();
+  return (rel) => kinds.resolve(rel.type.toLowerCase())?.precedence === "source_before_target"
+    ? { from: rel.to, to: rel.from } : { from: rel.from, to: rel.to };
+}
+
+/** Extract item-only analytics edges, from an item to what it waits for or relates to. */
 function structuralEdges(graph: Graph): StructuralEdge[] {
+  const ends = waitingEnds();
   const items = itemNodeIds(graph);
   const seen = new Set<string>();
   const edges: StructuralEdge[] = [];
   for (const rel of graph.relationships) {
     if (!isStructuralEdge(rel.type)) continue;
     if (!items.has(rel.from) || !items.has(rel.to)) continue;
-    const from = rel.type === "BLOCKS" ? rel.to : rel.from;
-    const to = rel.type === "BLOCKS" ? rel.from : rel.to;
+    const { from, to } = ends(rel);
     const key = `${from}->${to}:${rel.type}`;
     if (seen.has(key)) continue;
     seen.add(key);
     edges.push({ from, to, type: rel.type });
   }
   return edges;
+}
+
+/**
+ * Keep the relations that say what has to be done first. pm decides which kinds do; a parent or a related item does not.
+ * So an epic that waits for its own part, or two items related to each other, are no cycle, as in `pm validate`.
+ */
+function orderGraph(graph: Graph): Graph {
+  const kinds = resolveWorkspaceRelationshipKindRegistry();
+  return { ...graph, relationships: graph.relationships.filter((rel) => kinds.resolve(rel.type.toLowerCase())?.ordering === true) };
 }
 
 /** Directed adjacency (from -> [to]) over a set of edges. */
@@ -1960,8 +1981,8 @@ export type AnalysisDiagramFormat = "mermaid" | "graphml" | "dot";
  * properties are preserved verbatim from the source graph so the existing
  * renderers (renderMermaid / renderGraphml) produce labelled output. Edge keys
  * that have no matching relationship in the source graph are skipped, so the
- * subgraph never invents edges. Dependency keys reverse BLOCKS for selection
- * only; returned relationships always retain their stored endpoints and type.
+ * subgraph never invents edges. Dependency keys read each relation as "waits for" for
+ * selection only; returned relationships always retain their stored endpoints and type.
  */
 export function projectSubgraph(
   graph: Graph,
@@ -1983,14 +2004,15 @@ export function projectSubgraph(
     nodes.push(found ?? { id, labels: ["PmItem"], properties: { id, title: id } });
   }
 
+  const ends = waitingEnds();
   const keySet = new Set(edgeKeys);
   const usedKey = new Set<string>();
   const relationships: GraphRelationship[] = [];
   for (const rel of graph.relationships) {
     if (!isStructuralEdge(rel.type)) continue;
     if (!wanted.has(rel.from) || !wanted.has(rel.to)) continue;
-    const key = direction === "dependency" && rel.type === "BLOCKS"
-      ? `${rel.to}->${rel.from}` : `${rel.from}->${rel.to}`;
+    const { from, to } = direction === "dependency" ? ends(rel) : rel;
+    const key = `${from}->${to}`;
     if (!keySet.has(key) || usedKey.has(key)) continue;
     usedKey.add(key);
     relationships.push(rel);
@@ -2306,8 +2328,9 @@ export function explainItem(graph: Graph, id: string): ExplainReport | null {
         relationTypes: [...types].sort(),
       }));
 
-  const depths = dependencyDepths(items, edges);
-  const cycles = findCycles(items, edges).filter((cycle) => cycle.includes(id));
+  const order = structuralEdges(orderGraph(graph));
+  const depths = dependencyDepths(items, order);
+  const cycles = findCycles(items, order).filter((cycle) => cycle.includes(id));
 
   return {
     id,
@@ -2326,7 +2349,7 @@ export function explainItem(graph: Graph, id: string): ExplainReport | null {
     dependents: mapNeighbors(dependentTypes),
     transitiveDependents: reverseReachable(edges, id),
     dependencyDepth: depths.get(id) ?? 0,
-    criticalChainFromItem: longestChain([id], edges),
+    criticalChainFromItem: longestChain([id], order),
     inCycle: cycles.length > 0,
     cycleCount: cycles.length,
     cycles,
@@ -2479,8 +2502,9 @@ export function analyzeGraph(graph: Graph, topN: number = 10): AnalyzeReport {
     (id) => (outDegree.get(id) ?? 0) === 0 && (inDegree.get(id) ?? 0) > 0,
   );
 
-  const cycles = findCycles(items, edges);
-  const longest = longestChain(items, edges);
+  const order = structuralEdges(orderGraph(graph));
+  const cycles = findCycles(items, order);
+  const longest = longestChain(items, order);
 
   // Connected components over the UNDIRECTED projection of structural edges.
   const undirected = new Map<string, Set<string>>();
@@ -2523,9 +2547,9 @@ export function analyzeGraph(graph: Graph, topN: number = 10): AnalyzeReport {
     .sort((a, b) => b.degree - a.degree || a.id.localeCompare(b.id))
     .slice(0, topN);
 
-  // Dependency depth per item: longest directed structural path starting at the
+  // Dependency depth per item: longest directed path of order edges starting at the
   // item (distance to a leaf). maxDepth is the depth of the critical path.
-  const depths = dependencyDepths(items, edges);
+  const depths = dependencyDepths(items, order);
   const depthByItem = items
     .map((id) => ({ id, depth: depths.get(id) ?? 0 }))
     .sort((a, b) => b.depth - a.depth || a.id.localeCompare(b.id));
@@ -2808,7 +2832,7 @@ function argsHaveFlag(args: string[], longName: string): boolean {
  */
 /**
  * Load and shape the analytics graph for a command context, returning the
- * parsed flags, graph, structural edges, and sorted item ids. Shared by the
+ * parsed flags, graph, order edges, and sorted item ids. Shared by the
  * cycles, critical-path, and topo-sort handlers to avoid repeating the
  * four-line load sequence.
  */
@@ -2819,7 +2843,7 @@ async function loadShapedAnalytics(context: CommandContext): Promise<{
   items: string[];
 }> {
   const flags = parseAnalyticsFlags(context.args ?? []);
-  const graph = await shapedAnalyticsGraph(context, flags);
+  const graph = orderGraph(await shapedAnalyticsGraph(context, flags));
   const edges = structuralEdges(graph);
   const items = [...itemNodeIds(graph)].sort();
   return { flags, graph, edges, items };
@@ -3448,14 +3472,14 @@ export function activate(api: ExtensionApi): void {
     name: "pm-graph cycles",
     read_output: { row_keys: ["cycles"] },
     description:
-      "Detect and list dependency cycles among structural edges. Exits non-zero (1) when cycles exist — CI-usable.",
+      "Detect and list dependency cycles, by the same relations as pm validate. Exits non-zero (1) when cycles exist — CI-usable.",
     run: async (context) => {
       if (hasHelpFlag(context)) {
         return {
           cycles: [],
           usage: "pm pm-graph cycles [--root <id>] [--depth <n>] [--filter type=...|status=...] [--include-closed] [--json] [--format <text|mermaid|graphml|dot>]",
           description:
-            "Detect dependency cycles among STRUCTURAL edges (BLOCKED_BY + dependency edges, not facet/tag edges). Prints each cycle as an id path. Exits with code 1 when any cycle exists (so it can gate CI); exits 0 when there are none. With --format mermaid|graphml|dot, prints the cycle-participating subgraph (union of cycle nodes + their edges) as a diagram before exiting 1, for embedding in docs.",
+            "Detect dependency cycles among the relations that define an order of work (such as blocked_by and blocks; not parent, related, facet or tag edges). Prints each cycle as an id path. Exits with code 1 when any cycle exists (so it can gate CI); exits 0 when there are none. With --format mermaid|graphml|dot, prints the cycle-participating subgraph (union of cycle nodes + their edges) as a diagram before exiting 1, for embedding in docs.",
           flags: {
             "--root <id>": "Restrict to the neighborhood of an item id",
             "--depth <n>": "Max hop distance from --root",
@@ -3554,7 +3578,7 @@ export function activate(api: ExtensionApi): void {
           path: [],
           usage: "pm pm-graph critical-path [--root <id>] [--depth <n>] [--filter type=...|status=...] [--include-closed] [--json] [--format <text|mermaid|graphml|dot>]",
           description:
-            "Compute the longest chain of structural (blocking) dependencies through the workspace — the critical path. Reports the ordered id list and its length. Cycle-safe. With --format mermaid|graphml|dot, prints the critical-path chain as a diagram subgraph (chain nodes + connecting edges) for embedding in docs.",
+            "Compute the longest chain of blocking dependencies through the workspace — the critical path. Reports the ordered id list and its length. Cycle-safe. With --format mermaid|graphml|dot, prints the critical-path chain as a diagram subgraph (chain nodes + connecting edges) for embedding in docs.",
           flags: {
             "--root <id>": "Restrict to the neighborhood of an item id",
             "--depth <n>": "Max hop distance from --root",
@@ -3592,7 +3616,7 @@ export function activate(api: ExtensionApi): void {
           order: [],
           usage: "pm pm-graph topo-sort [--root <id>] [--depth <n>] [--filter type=...|status=...] [--include-closed] [--json]",
           description:
-            "Emit a valid topological execution order of items over STRUCTURAL edges (BLOCKED_BY + dependency edges), so each item is listed only after the items it depends on. Uses Kahn's algorithm. Ties are broken by ascending id for deterministic output. Reports the resolvable prefix and the cycle members, and EXITS WITH CODE 1 when a dependency cycle prevents a complete ordering (CI-usable).",
+            "Emit a valid topological execution order of items over the relations that define an order of work (such as blocked_by and blocks), so each item is listed only after the items it depends on. Uses Kahn's algorithm. Ties are broken by ascending id for deterministic output. Reports the resolvable prefix and the cycle members, and EXITS WITH CODE 1 when a dependency cycle prevents a complete ordering (CI-usable).",
           flags: {
             "--root <id>": "Restrict to the neighborhood of an item id",
             "--depth <n>": "Max hop distance from --root",

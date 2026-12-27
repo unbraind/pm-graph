@@ -276,8 +276,8 @@ export type AnalysisDiagramFormat = "mermaid" | "graphml" | "dot";
  * properties are preserved verbatim from the source graph so the existing
  * renderers (renderMermaid / renderGraphml) produce labelled output. Edge keys
  * that have no matching relationship in the source graph are skipped, so the
- * subgraph never invents edges. Dependency keys reverse BLOCKS for selection
- * only; returned relationships always retain their stored endpoints and type.
+ * subgraph never invents edges. Dependency keys read each relation as "waits for" for
+ * selection only; returned relationships always retain their stored endpoints and type.
  */
 export declare function projectSubgraph(graph: Graph, nodeIds: string[], edgeKeys: string[], direction?: "stored" | "dependency"): Graph;
 /**
