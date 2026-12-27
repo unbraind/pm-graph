@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Related items and a waiting epic are reported as a dependency cycle ([pm-graph-order-relations](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-order-relations.toon))
+
 ## 2026.12.26 - 2026-12-26
 
 ### Dependencies

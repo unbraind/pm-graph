@@ -504,7 +504,9 @@ See [the worked example](docs/blocker-cuts-example.md).
 
 ### Other offline analytics
 
-The following commands analyze the workspace dependency graph **entirely offline** — no Neo4j required. They operate on **structural edges only** (`BLOCKED_BY`, `CHILD_OF`, and dependency edges such as `BLOCKS`/`RELATED`) between real items; facet edges (type/status/assignee/sprint/release) and tag edges are deliberately excluded so cycle, path, and centrality results stay meaningful.
+The following commands analyze the workspace dependency graph **entirely offline** — no Neo4j required. They operate on **structural edges only** (`BLOCKED_BY`, `CHILD_OF`, and dependency edges such as `BLOCKS`/`RELATED`) between real items; facet edges (type/status/assignee/sprint/release) and tag edges are deliberately excluded so path and centrality results stay meaningful.
+
+Cycles, the critical path, the execution order and the dependency depth use only the relations that say what has to be done first, as pm itself decides (`blocked_by`, `blocks` and order relations that a package defines). A parent or a related item is not such a relation: an epic that waits for its own part is no cycle, neither here nor in `pm validate`.
 
 Closed/canceled items are excluded by default; pass `--include-closed` to keep them. `analyze`, `cycles`, `critical-path`, and `topo-sort` also accept `--root <id>` / `--depth <n>` to scope the analysis to a neighborhood. `analyze`, `cycles`, `critical-path`, `topo-sort`, `path`, `impact`, and `explain` accept `--filter type=...|status=...` to keep only items matching the given type/status (same-key values are ORed; distinct keys are ANDed); non-item nodes (facets/tags) are always kept. `cycles` and `critical-path` additionally accept `--format <text|mermaid|graphml|dot>` (default `text`) to render the relevant subgraph as a diagram for docs — `dot` emits a Graphviz `digraph` consumable by `dot`, `neato`, etc.
 
@@ -549,7 +551,7 @@ Example output (abbreviated):
 }
 ```
 
-The `maxDepth` and `depthByItem` fields report the **dependency depth** of each item — the number of edges on the longest directed structural path starting at the item (its distance to a leaf along blocker edges). A leaf has depth `0`; `maxDepth` equals the critical-path depth. `depthByItem` is sorted deepest-first. These fields are additive; all previously emitted fields are unchanged.
+The `maxDepth` and `depthByItem` fields report the **dependency depth** of each item — the number of edges on the longest chain of blocking dependencies starting at the item (its distance to a leaf along blocker edges). A leaf has depth `0`; `maxDepth` equals the critical-path depth. `depthByItem` is sorted deepest-first. These fields are additive; all previously emitted fields are unchanged.
 
 The `articulationPoints` and `bridgeEdges` fields report bottlenecks in the
 undirected structural projection: an articulation point is an item whose removal
@@ -636,7 +638,7 @@ Pass `--format mermaid`, `--format graphml`, or `--format dot` to print the crit
 
 ### `pm pm-graph topo-sort`
 
-Emit a valid **topological execution order** of items over structural edges (Kahn's algorithm), so each item is listed only after the items it depends on. Ties are broken by ascending id for deterministic output. **Exits with code 1 when a dependency cycle prevents a complete ordering** (CI-usable), reporting the cycle members and the resolvable prefix. Accepts `--root`/`--depth`/`--include-closed`.
+Emit a valid **topological execution order** of items over the relations that define an order of work (Kahn's algorithm), so each item is listed only after the items it depends on. Ties are broken by ascending id for deterministic output. **Exits with code 1 when a dependency cycle prevents a complete ordering** (CI-usable), reporting the cycle members and the resolvable prefix. Accepts `--root`/`--depth`/`--include-closed`.
 
 ```bash
 pm pm-graph topo-sort --json

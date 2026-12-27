@@ -1,0 +1,26 @@
+id: pm-graph-order-relations
+title: Related items and a waiting epic are reported as a dependency cycle
+description: "cycles, topo-sort, critical-path, the depth and the cycles in analyze and explain followed every relation between items. Two items related to each other, or an epic blocked by its own part, were a cycle: cycles ended with exit code 1 and topo-sort refused, while pm validate counts no cycle. The critical path could end in a parent although the README calls it the longest chain of blocking dependencies."
+type: Issue
+status: closed
+priority: 1
+tags[2]: analytics,graph
+created_at: "2026-12-27T18:34:05.120Z"
+updated_at: "2026-12-27T18:34:11.791Z"
+closed_at: "2026-12-27T18:34:10.874Z"
+completed_at: "2026-12-27T18:34:10.874Z"
+author: claude-orchestrator
+acceptance_criteria: "Cycles, chains, depth and execution order use the relations that order work according to the SDK; the result agrees with pm validate; paths, impact and components keep every relation"
+repro_steps: Relate two items to each other and run pm pm-graph cycles
+resolution: orderEdges keeps the kinds for which isOrderingRelationshipKind of the SDK is true; five results use it
+expected_result: The same cycles as pm validate
+actual_result: "A test compares both for related items, a waiting epic and a real cycle"
+files[2]{path,scope}:
+  src/index.ts,project
+  test/order-relations.test.ts,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test test/order-relations.test.ts,project,claude-orchestrator,"2026-12-27T18:34:09.701Z",local_mutation,fix/order-relations
+docs[1]{path,scope}:
+  README.md,project
+close_reason: Order comes from the relations that order work
+body: ""
