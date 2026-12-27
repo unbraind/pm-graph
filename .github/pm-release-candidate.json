@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "repository": "unbraind/pm-graph",
-  "baseSha": "770e62d28b29b829259385b4ef3dbea13af8a4ab",
-  "version": "2026.12.26",
-  "runId": 51907194798,
+  "baseSha": "a523f0832e185bb2de173889a41bef43b2cd3b9e",
+  "version": "2026.12.27",
+  "runId": 52166245549,
   "runAttempt": 1,
   "configDigest": "cb53ecd22399018594ab8c438565eaaaf2a5043f05ea5ae1d33ac2c1588fd5b9"
 }
