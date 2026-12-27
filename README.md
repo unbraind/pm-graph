@@ -511,9 +511,10 @@ Cycles, the critical path, the execution order and the dependency depth use only
 Closed/canceled items are excluded by default; pass `--include-closed` to keep them. `analyze`, `cycles`, `critical-path`, and `topo-sort` also accept `--root <id>` / `--depth <n>` to scope the analysis to a neighborhood. `analyze`, `cycles`, `critical-path`, `topo-sort`, `path`, `impact`, and `explain` accept `--filter type=...|status=...` to keep only items matching the given type/status (same-key values are ORed; distinct keys are ANDed); non-item nodes (facets/tags) are always kept. `cycles` and `critical-path` additionally accept `--format <text|mermaid|graphml|dot>` (default `text`) to render the relevant subgraph as a diagram for docs — `dot` emits a Graphviz `digraph` consumable by `dot`, `neato`, etc.
 
 The host dependency contract stores `A --blocked_by--> B` and `B --blocks--> A`
-as the same prerequisite: A waits for B. Offline analytics normalize `BLOCKS`
-to item → blocker direction before computing paths, cycles, execution order,
-impact, depth, and explanations. Graph exports and diagram relationships retain
+as the same prerequisite: A waits for B. Offline analytics read `BLOCKS`, and
+every order relation of a package whose source comes first (such as
+`B --ships_before--> A`), in item → blocker direction before computing paths,
+cycles, execution order, impact, depth, and explanations. Graph exports and diagram relationships retain
 their original stored endpoints and relation types. The edge-array SDK helpers
 (such as `topoSort`) expect this normalized item → blocker direction.
 

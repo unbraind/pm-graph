@@ -6,15 +6,15 @@ status: closed
 priority: 1
 tags[2]: analytics,graph
 created_at: "2026-12-27T18:34:05.120Z"
-updated_at: "2026-12-27T18:34:11.791Z"
+updated_at: "2026-12-27T20:00:21.426Z"
 closed_at: "2026-12-27T18:34:10.874Z"
 completed_at: "2026-12-27T18:34:10.874Z"
 author: claude-orchestrator
 acceptance_criteria: "Cycles, chains, depth and execution order use the relations that order work according to the SDK; the result agrees with pm validate; paths, impact and components keep every relation"
 repro_steps: Relate two items to each other and run pm pm-graph cycles
-resolution: orderEdges keeps the kinds for which isOrderingRelationshipKind of the SDK is true; five results use it
+resolution: "orderGraph keeps the relations whose kind orders work according to the registry of the workspace, which includes the kinds of packages; cycles, critical-path, topo-sort, analyze and explain use it, and the direction comes from the precedence of the kind"
 expected_result: The same cycles as pm validate
-actual_result: "A test compares both for related items, a waiting epic and a real cycle"
+actual_result: "A test compares the cycles with pm validate for related items, a waiting epic and a real cycle; another one installs a package with its own kinds"
 files[2]{path,scope}:
   src/index.ts,project
   test/order-relations.test.ts,project
