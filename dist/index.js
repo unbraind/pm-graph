@@ -16,7 +16,7 @@ import { existsSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createPmCliExpectedError, isPmCliExpectedError, EXIT_CODE, listAllItemMetadata, readSettings, resolveItemTypeRegistry, resolveImplicitPmRoot, isOrderingRelationshipKind, } from "@unbrained/pm-cli/sdk";
+import { createPmCliExpectedError, isPmCliExpectedError, EXIT_CODE, listAllItemMetadata, readSettings, resolveItemTypeRegistry, resolveImplicitPmRoot, resolveWorkspaceRelationshipKindRegistry, } from "@unbrained/pm-cli/sdk";
 import { runGraph } from "@unbrained/pm-cli/sdk/graph";
 import { registerBlockerCuts } from "./blocker-cuts-command.js";
 export { minimalBlockerCuts } from "./blocker-cuts.js";
@@ -1317,7 +1317,7 @@ function readExportOption(options, ...keys) {
 // they were included, every item sharing a status or tag would appear linked,
 // producing meaningless cycles, components, and centrality. Filtering to
 // structural edges keeps path and component results semantically honest. Cycles,
-// chains and execution order use fewer: see orderEdges.
+// chains and execution order use fewer: see orderGraph.
 function isStructuralEdge(type) {
     return type !== TAG_REL_TYPE && !FACET_REL_TYPES.has(type);
 }
@@ -1330,8 +1330,18 @@ function itemNodeIds(graph) {
     }
     return ids;
 }
-/** Extract item-only analytics edges; BLOCKS stores the inverse dependency direction. */
+/**
+ * Read the ends of a relation as "waits for". pm stores some order relations the other way round: the source of BLOCKS,
+ * or of a kind such as "ships_before" that a package registers, comes first. The registry of the workspace knows them.
+ */
+function waitingEnds() {
+    const kinds = resolveWorkspaceRelationshipKindRegistry();
+    return (rel) => kinds.resolve(rel.type.toLowerCase())?.precedence === "source_before_target"
+        ? { from: rel.to, to: rel.from } : { from: rel.from, to: rel.to };
+}
+/** Extract item-only analytics edges, from an item to what it waits for or relates to. */
 function structuralEdges(graph) {
+    const ends = waitingEnds();
     const items = itemNodeIds(graph);
     const seen = new Set();
     const edges = [];
@@ -1340,8 +1350,7 @@ function structuralEdges(graph) {
             continue;
         if (!items.has(rel.from) || !items.has(rel.to))
             continue;
-        const from = rel.type === "BLOCKS" ? rel.to : rel.from;
-        const to = rel.type === "BLOCKS" ? rel.from : rel.to;
+        const { from, to } = ends(rel);
         const key = `${from}->${to}:${rel.type}`;
         if (seen.has(key))
             continue;
@@ -1351,11 +1360,12 @@ function structuralEdges(graph) {
     return edges;
 }
 /**
- * Keep the edges that say what has to be done first. pm decides which kinds do; a parent or a related item does not.
+ * Keep the relations that say what has to be done first. pm decides which kinds do; a parent or a related item does not.
  * So an epic that waits for its own part, or two items related to each other, are no cycle, as in `pm validate`.
  */
-function orderEdges(edges) {
-    return edges.filter((edge) => isOrderingRelationshipKind(edge.type.toLowerCase()));
+function orderGraph(graph) {
+    const kinds = resolveWorkspaceRelationshipKindRegistry();
+    return { ...graph, relationships: graph.relationships.filter((rel) => kinds.resolve(rel.type.toLowerCase())?.ordering === true) };
 }
 /** Directed adjacency (from -> [to]) over a set of edges. */
 function buildAdjacency(edges) {
@@ -1687,8 +1697,8 @@ export function criticalConnectors(nodes, edges) {
  * properties are preserved verbatim from the source graph so the existing
  * renderers (renderMermaid / renderGraphml) produce labelled output. Edge keys
  * that have no matching relationship in the source graph are skipped, so the
- * subgraph never invents edges. Dependency keys reverse BLOCKS for selection
- * only; returned relationships always retain their stored endpoints and type.
+ * subgraph never invents edges. Dependency keys read each relation as "waits for" for
+ * selection only; returned relationships always retain their stored endpoints and type.
  */
 export function projectSubgraph(graph, nodeIds, edgeKeys, direction = "stored") {
     const wanted = new Set(nodeIds);
@@ -1706,6 +1716,7 @@ export function projectSubgraph(graph, nodeIds, edgeKeys, direction = "stored") 
         // the diagram complete for ids that came from analytics but were pruned).
         nodes.push(found ?? { id, labels: ["PmItem"], properties: { id, title: id } });
     }
+    const ends = waitingEnds();
     const keySet = new Set(edgeKeys);
     const usedKey = new Set();
     const relationships = [];
@@ -1714,8 +1725,8 @@ export function projectSubgraph(graph, nodeIds, edgeKeys, direction = "stored") 
             continue;
         if (!wanted.has(rel.from) || !wanted.has(rel.to))
             continue;
-        const key = direction === "dependency" && rel.type === "BLOCKS"
-            ? `${rel.to}->${rel.from}` : `${rel.from}->${rel.to}`;
+        const { from, to } = direction === "dependency" ? ends(rel) : rel;
+        const key = `${from}->${to}`;
         if (!keySet.has(key) || usedKey.has(key))
             continue;
         usedKey.add(key);
@@ -1939,7 +1950,7 @@ export function explainItem(graph, id) {
         status: itemStatus(nodesById.get(neighborId)),
         relationTypes: [...types].sort(),
     }));
-    const order = orderEdges(edges);
+    const order = structuralEdges(orderGraph(graph));
     const depths = dependencyDepths(items, order);
     const cycles = findCycles(items, order).filter((cycle) => cycle.includes(id));
     return {
@@ -2084,7 +2095,7 @@ export function analyzeGraph(graph, topN = 10) {
     const roots = items.filter((id) => (inDegree.get(id) ?? 0) === 0 && (outDegree.get(id) ?? 0) > 0);
     // Leaves: have incoming structure but no outgoing dependency edge.
     const leaves = items.filter((id) => (outDegree.get(id) ?? 0) === 0 && (inDegree.get(id) ?? 0) > 0);
-    const order = orderEdges(edges);
+    const order = structuralEdges(orderGraph(graph));
     const cycles = findCycles(items, order);
     const longest = longestChain(items, order);
     // Connected components over the UNDIRECTED projection of structural edges.
@@ -2445,8 +2456,8 @@ function argsHaveFlag(args, longName) {
  */
 async function loadShapedAnalytics(context) {
     const flags = parseAnalyticsFlags(context.args ?? []);
-    const graph = await shapedAnalyticsGraph(context, flags);
-    const edges = orderEdges(structuralEdges(graph));
+    const graph = orderGraph(await shapedAnalyticsGraph(context, flags));
+    const edges = structuralEdges(graph);
     const items = [...itemNodeIds(graph)].sort();
     return { flags, graph, edges, items };
 }

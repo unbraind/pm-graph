@@ -38,7 +38,7 @@ import {
   type GlobalOptions,
   type ImportExportContext,
   type ItemMetadata,
-  isOrderingRelationshipKind,
+  resolveWorkspaceRelationshipKindRegistry,
 } from "@unbrained/pm-cli/sdk";
 import type { ExtensionCommandReadOutput } from "@unbrained/pm-cli/sdk/authoring";
 import { runGraph, type GraphCommandOptions } from "@unbrained/pm-cli/sdk/graph";
@@ -1575,7 +1575,7 @@ function readExportOption(options: Record<string, unknown>, ...keys: string[]): 
 // they were included, every item sharing a status or tag would appear linked,
 // producing meaningless cycles, components, and centrality. Filtering to
 // structural edges keeps path and component results semantically honest. Cycles,
-// chains and execution order use fewer: see orderEdges.
+// chains and execution order use fewer: see orderGraph.
 function isStructuralEdge(type: string): boolean {
   return type !== TAG_REL_TYPE && !FACET_REL_TYPES.has(type);
 }
@@ -1592,16 +1592,26 @@ function itemNodeIds(graph: Graph): Set<string> {
 /** Analytics edge in item-to-blocker direction, retaining its stored relation type. */
 type StructuralEdge = { from: string; to: string; type: string };
 
-/** Extract item-only analytics edges; BLOCKS stores the inverse dependency direction. */
+/**
+ * Read the ends of a relation as "waits for". pm stores some order relations the other way round: the source of BLOCKS,
+ * or of a kind such as "ships_before" that a package registers, comes first. The registry of the workspace knows them.
+ */
+function waitingEnds(): (rel: GraphRelationship) => { from: string; to: string } {
+  const kinds = resolveWorkspaceRelationshipKindRegistry();
+  return (rel) => kinds.resolve(rel.type.toLowerCase())?.precedence === "source_before_target"
+    ? { from: rel.to, to: rel.from } : { from: rel.from, to: rel.to };
+}
+
+/** Extract item-only analytics edges, from an item to what it waits for or relates to. */
 function structuralEdges(graph: Graph): StructuralEdge[] {
+  const ends = waitingEnds();
   const items = itemNodeIds(graph);
   const seen = new Set<string>();
   const edges: StructuralEdge[] = [];
   for (const rel of graph.relationships) {
     if (!isStructuralEdge(rel.type)) continue;
     if (!items.has(rel.from) || !items.has(rel.to)) continue;
-    const from = rel.type === "BLOCKS" ? rel.to : rel.from;
-    const to = rel.type === "BLOCKS" ? rel.from : rel.to;
+    const { from, to } = ends(rel);
     const key = `${from}->${to}:${rel.type}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -1611,11 +1621,12 @@ function structuralEdges(graph: Graph): StructuralEdge[] {
 }
 
 /**
- * Keep the edges that say what has to be done first. pm decides which kinds do; a parent or a related item does not.
+ * Keep the relations that say what has to be done first. pm decides which kinds do; a parent or a related item does not.
  * So an epic that waits for its own part, or two items related to each other, are no cycle, as in `pm validate`.
  */
-function orderEdges(edges: StructuralEdge[]): StructuralEdge[] {
-  return edges.filter((edge) => isOrderingRelationshipKind(edge.type.toLowerCase()));
+function orderGraph(graph: Graph): Graph {
+  const kinds = resolveWorkspaceRelationshipKindRegistry();
+  return { ...graph, relationships: graph.relationships.filter((rel) => kinds.resolve(rel.type.toLowerCase())?.ordering === true) };
 }
 
 /** Directed adjacency (from -> [to]) over a set of edges. */
@@ -1970,8 +1981,8 @@ export type AnalysisDiagramFormat = "mermaid" | "graphml" | "dot";
  * properties are preserved verbatim from the source graph so the existing
  * renderers (renderMermaid / renderGraphml) produce labelled output. Edge keys
  * that have no matching relationship in the source graph are skipped, so the
- * subgraph never invents edges. Dependency keys reverse BLOCKS for selection
- * only; returned relationships always retain their stored endpoints and type.
+ * subgraph never invents edges. Dependency keys read each relation as "waits for" for
+ * selection only; returned relationships always retain their stored endpoints and type.
  */
 export function projectSubgraph(
   graph: Graph,
@@ -1993,14 +2004,15 @@ export function projectSubgraph(
     nodes.push(found ?? { id, labels: ["PmItem"], properties: { id, title: id } });
   }
 
+  const ends = waitingEnds();
   const keySet = new Set(edgeKeys);
   const usedKey = new Set<string>();
   const relationships: GraphRelationship[] = [];
   for (const rel of graph.relationships) {
     if (!isStructuralEdge(rel.type)) continue;
     if (!wanted.has(rel.from) || !wanted.has(rel.to)) continue;
-    const key = direction === "dependency" && rel.type === "BLOCKS"
-      ? `${rel.to}->${rel.from}` : `${rel.from}->${rel.to}`;
+    const { from, to } = direction === "dependency" ? ends(rel) : rel;
+    const key = `${from}->${to}`;
     if (!keySet.has(key) || usedKey.has(key)) continue;
     usedKey.add(key);
     relationships.push(rel);
@@ -2316,7 +2328,7 @@ export function explainItem(graph: Graph, id: string): ExplainReport | null {
         relationTypes: [...types].sort(),
       }));
 
-  const order = orderEdges(edges);
+  const order = structuralEdges(orderGraph(graph));
   const depths = dependencyDepths(items, order);
   const cycles = findCycles(items, order).filter((cycle) => cycle.includes(id));
 
@@ -2490,7 +2502,7 @@ export function analyzeGraph(graph: Graph, topN: number = 10): AnalyzeReport {
     (id) => (outDegree.get(id) ?? 0) === 0 && (inDegree.get(id) ?? 0) > 0,
   );
 
-  const order = orderEdges(edges);
+  const order = structuralEdges(orderGraph(graph));
   const cycles = findCycles(items, order);
   const longest = longestChain(items, order);
 
@@ -2831,8 +2843,8 @@ async function loadShapedAnalytics(context: CommandContext): Promise<{
   items: string[];
 }> {
   const flags = parseAnalyticsFlags(context.args ?? []);
-  const graph = await shapedAnalyticsGraph(context, flags);
-  const edges = orderEdges(structuralEdges(graph));
+  const graph = orderGraph(await shapedAnalyticsGraph(context, flags));
+  const edges = structuralEdges(graph);
   const items = [...itemNodeIds(graph)].sort();
   return { flags, graph, edges, items };
 }
