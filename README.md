@@ -20,7 +20,7 @@ It also ships **offline graph analytics** (no Neo4j required): `pm pm-graph anal
 **Step 1 — Install the extension:**
 
 ```bash
-pm install github.com/unbraind/pm-graph
+pm package install github.com/unbraind/pm-graph
 pm pm-graph ping
 ```
 
@@ -43,14 +43,14 @@ That's it. Open Neo4j Browser at `http://localhost:7474` to explore your graph.
 ## Install
 
 ```bash
-pm install github.com/unbraind/pm-graph
+pm package install github.com/unbraind/pm-graph
 pm pm-graph ping
 ```
 
 To reinstall or update:
 
 ```bash
-pm install github.com/unbraind/pm-graph --force
+pm package install github.com/unbraind/pm-graph --force
 ```
 
 ## Environment Variables
@@ -765,7 +765,7 @@ MATCH (n:PmGraphNode {projectKey: 'my-project'}) RETURN n LIMIT 25
 cd /path/to/pm-graph
 npm install
 npm run build
-pm install --project .
+pm package install --project .
 pm pm-graph ping
 ```
 
