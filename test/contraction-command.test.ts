@@ -64,8 +64,9 @@ test("unreadable sources refuse without partial rows; option extremes share the 
   if (!missing.ok) assert.equal(missing.refusal.code, "SOURCE_INCOMPLETE");
   const absentArgs = await handler({ pm_root: pmRoot, options: { edges: "BLOCKED_BY" } }) as ContractionResult;
   assert.equal(absentArgs.ok, false);
-  const absentOptions = await handler({ pm_root: pmRoot, args: [a] }) as ContractionResult;
-  assert.equal(absentOptions.ok, false);
+  await assert.rejects(handler({ pm_root: pmRoot, args: [a] }), { code: "missing_required_option" });
+  const emptyEdges = await handler({ pm_root: pmRoot, args: [a], options: { edges: "" } }) as ContractionResult;
+  assert.equal(emptyEdges.ok, false);
   for (const limit of [NaN, Infinity, -1, 0, 1.5, 1001]) {
     const result = await handler({ pm_root: pmRoot, args: [a], options: { edges: "BLOCKED_BY", limit } }) as ContractionResult;
     assert.equal(result.ok, false);
