@@ -52,10 +52,15 @@ test("real CLI JSON/TOON, membership, refusals and source certification work wit
   const expanded = run(["--json", "pm-graph", "contract", a, b, "--edges", "BLOCKED_BY", "--expand", "g0", "--limit", "1", "--offset", "0"]);
   assert.equal(expanded.status, 0, expanded.stderr || expanded.stdout);
   assert.match(expanded.stdout, /member/);
-  for (const tail of [["absent", "--edges", "BLOCKED_BY"], [a], [a, "--edges", "BLOCKED_BY", "--limit", "Infinity"]]) {
+  for (const tail of [["absent", "--edges", "BLOCKED_BY"], [a, "--edges", "BLOCKED_BY", "--limit", "Infinity"]]) {
     const result = run(["--json", "pm-graph", "contract", ...tail]);
     assert.equal(result.status, 2, result.stderr || result.stdout);
   }
+  const missing = run(["--json", "pm-graph", "contract", a]);
+  assert.equal(missing.status, 2);
+  const refusal = JSON.parse(missing.stderr) as { code: string; recovery: { missing: string[]; suggested_retry: string } };
+  assert.deepEqual([refusal.code, refusal.recovery.missing], ["missing_required_option", ["--edges"]]);
+  assert.match(refusal.recovery.suggested_retry, new RegExp(`pm-graph contract ${a} .*--edges`));
 });
 
 test("unreadable sources refuse without partial rows; option extremes share the SDK schema", async () => {
