@@ -81,6 +81,12 @@ test("CLI failures remain typed and path-free for invalid schemas, files, source
   writeFileSync(costs, '{"costs":[]}');
   const malformed = run(["--json", "pm-graph", "evidence-path", ids[0], ids[5], "--edges", "RELATED", "--costs", costs]);
   assert.equal(malformed.status, 2, malformed.stderr || malformed.stdout); assert.match(malformed.stdout, /INVALID_INPUT/);
+  for (const [given, value, missing] of [["--edges", "RELATED", "--costs"], ["--costs", costsFile, "--edges"]] as const) {
+    const incomplete = run(["--json", "pm-graph", "evidence-path", ids[0], ids[5], given, value]);
+    assert.equal(incomplete.status, 2);
+    const refusal = JSON.parse(incomplete.stderr) as { code: string; recovery: { missing: string[] } };
+    assert.deepEqual([refusal.code, refusal.recovery.missing], ["missing_required_option", [missing]]);
+  }
   const invalidBudget = run(["--json", "pm-graph", "evidence-path", ids[0], ids[5], "--edges", "RELATED", "--costs", costsFile, "--max-work", "Infinity"]);
   assert.equal(invalidBudget.status, 2, invalidBudget.stderr || invalidBudget.stdout);
 });

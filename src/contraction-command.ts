@@ -14,7 +14,7 @@ export function registerContraction(
     description: "Collapse equal boundary behavior with expandable item IDs and original witness paths.",
     arguments: [{ name: "boundary", required: true, variadic: true, description: "Exact boundary item ids; all ordered pairs are preserved" }],
     flags: [
-      defineFlag({ long: "--edges", value_name: "types", value_type: "string", description: "Required comma-separated stored directed edge types (for example BLOCKED_BY,CHILD_OF)." }),
+      defineFlag({ long: "--edges", value_name: "types", value_type: "string", required: true, description: "Comma-separated stored directed edge types, for example BLOCKED_BY,CHILD_OF." }),
       defineFlag({ long: "--limit", value_name: "integer", value_type: "number", description: "Returned rows, 1-1000 (default 100)." }),
       defineFlag({ long: "--offset", value_name: "integer", value_type: "number", description: "Row offset, 0-1000000 (default 0)." }),
       defineFlag({ long: "--expand", value_name: "group", value_type: "string", description: "Page original item IDs for a summary group in the current snapshot." }),

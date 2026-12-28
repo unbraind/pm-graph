@@ -34,8 +34,8 @@ export function registerEvidencePath(api, resolveRoot) {
         description: "Explain a relationship with minimum declared item-read cost and a shortest-hop comparison.",
         arguments: [{ name: "from", required: true, description: "Exact starting item id" }, { name: "to", required: true, description: "Exact destination item id" }],
         flags: [
-            defineFlag({ long: "--costs", value_name: "file.json", value_type: "string", description: "Required dense JSON array of {id,cost}; null/omitted rows are unknown; integer costs 0-1000000000." }),
-            defineFlag({ long: "--edges", value_name: "types", value_type: "string", description: "Required comma-separated stored directed edge types, e.g. BLOCKED_BY,CHILD_OF." }),
+            defineFlag({ long: "--costs", value_name: "file.json", value_type: "string", required: true, description: "Dense JSON array of {id,cost}; null/omitted rows are unknown; integer costs 0-1000000000." }),
+            defineFlag({ long: "--edges", value_name: "types", value_type: "string", required: true, description: "Comma-separated stored directed edge types, for example BLOCKED_BY,CHILD_OF." }),
             defineFlag({ long: "--max-settled", value_name: "integer", value_type: "number", description: "Per-search settlement cap 1-10000 (default 10000)." }),
             defineFlag({ long: "--max-work", value_name: "integer", value_type: "number", description: "Per-search queue-pop/edge cap 1-1000000 (default 100000)." }),
             defineFlag({ long: "--max-path-nodes", value_name: "integer", value_type: "number", description: "Atomic witness output cap 1-1000 (default 128)." }),

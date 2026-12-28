@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Tell pm which options a command needs ([pm-graph-needed-options](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/tasks/pm-graph-needed-options.toon))
+
 ## 2026.12.27 - 2026-12-27
 
 ### Fixed
