@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Adopt pm-cli 2026.11.23 host-aligned SDK behaviour ([pm-graph-sdk-1122](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/chores/pm-graph-sdk-1122.toon)) (recorded late, declared release v2026.11.26)
+- Close delivered pm items and reserve in progress for active work (2026-10-24) ([pm-graph-2u21](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/chores/pm-graph-2u21.toon)) (recorded late, declared release v2026.10.25)
+- Use the unbrained commit identity ([pm-graph-identity-unbrained](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/chores/pm-graph-identity-unbrained.toon)) (recorded late, declared release v2026.11.20)
+
+### Dependencies
+
+- Bump unbraind/pm-ops/.github/workflows/daily-release.yml ([#294](https://github.com/unbraind/pm-graph/pull/294))
+- Bump the pm-toolchain group with 4 updates ([#295](https://github.com/unbraind/pm-graph/pull/295))
+- Bump the pm-github-workflows group with 2 updates ([#293](https://github.com/unbraind/pm-graph/pull/293))
+
 ## 2026.12.28 - 2026-12-28
 
 ### Other
