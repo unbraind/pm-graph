@@ -365,7 +365,14 @@ export async function refreshEventProjection(options) {
         const versions = Object.fromEntries(versionMap);
         if (!rebuild && changed.has("_workspace"))
             return eventProjectionRefusal("CURSOR_GAP");
-        if (!rebuild && batch.rows.length === 0) {
+        if (!rebuild) {
+            // Earlier versions left out items whose type comes from another package. The checkpoint knows their history, so they are added now.
+            const projected = new Set(checkpoint.contributions.map((c) => c.id));
+            for (const id of Object.keys(checkpoint.versions))
+                if (id !== "_workspace" && !projected.has(id) && !changed.has(id) && await item(pmRoot, id))
+                    changed.add(id);
+        }
+        if (!rebuild && changed.size === 0) {
             applyingSink = true;
             if (options.sink && await options.sink.apply({ expected: checkpoint.revision, revision: checkpoint.revision, projectKey: source, sourceHead: sourceHead(checkpoint), nodes: [], edges: [], removeNodes: [], removeEdges: [] }) === "conflict")
                 return eventProjectionRefusal("SINK_CONFLICT");

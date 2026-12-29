@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { runWithActiveExtensions } from "@unbrained/pm-cli/sdk";
+import { refreshEventProjection } from "../src/event-projection.ts";
 import { readCompleteItems } from "../src/package-types.ts";
 import { installBuiltGraphExtension } from "./helpers.ts";
 
@@ -62,6 +63,24 @@ export default { activate(api) {
   const itemReads = () => (existsSync(marker) ? readFileSync(marker, "utf8") : "").split("\n").filter((line) => line.endsWith(".toon"));
   return { root, pmRoot, pm, plant, task, itemReads, clearReads: () => rmSync(marker, { force: true }) };
 }
+
+test("a refresh adds the items of package types that an earlier checkpoint left out", async (t) => {
+  const { root, pmRoot, plant, task } = await garden(t);
+  const stateFile = join(root, "old.json");
+  /** The items in the checkpoint after a refresh, with the reads that it reports. */
+  const refresh = async () => {
+    const receipt = await refreshEventProjection({ pmRoot, stateFile });
+    assert.equal(receipt.ok, true, JSON.stringify(receipt.refusal));
+    const state = JSON.parse(readFileSync(stateFile, "utf8")) as { contributions: { id: string }[] };
+    return { mode: receipt.mode, itemReads: receipt.itemReads, fullScans: receipt.fullScans, ids: state.contributions.map(({ id }) => id).sort() };
+  };
+  // Outside a running pm the types of other packages are unknown, as they were in the command before.
+  assert.deepEqual((await refresh()).ids, [task]);
+  await runWithActiveExtensions({ path: pmRoot }, async () => {
+    assert.deepEqual(await refresh(), { mode: "incremental", itemReads: 1, fullScans: 0, ids: [plant, task].sort() });
+    assert.deepEqual(await refresh(), { mode: "incremental", itemReads: 0, fullScans: 0, ids: [plant, task].sort() });
+  });
+});
 
 test("graph commands include an item of a package type and run no read hook of the other package", async (t) => {
   const { root, pmRoot, pm, plant, task, itemReads, clearReads } = await garden(t);

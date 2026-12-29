@@ -6,7 +6,7 @@ status: closed
 priority: 0
 tags: []
 created_at: "2026-12-29T03:09:29.517Z"
-updated_at: "2026-12-29T04:34:59.195Z"
+updated_at: "2026-12-29T04:50:58.127Z"
 closed_at: "2026-12-29T04:34:58.304Z"
 completed_at: "2026-12-29T04:34:58.304Z"
 author: pi-agent
@@ -16,11 +16,12 @@ repro_steps: 1. Install this package and a small package that registers the type
 resolution: "Every read of the project runs in a scope of its own with the item types of all installed packages, without their hooks. projectWorkspaces reads a project that the caller names and stays as it was."
 expected_result: The item is in the graph
 actual_result: "blocker-cuts, contract, explain and refresh find the item in a real pm process with a second package. The test fails with the earlier source. 39 tests of the changed commands pass."
-comments[4]{created_at,author,text}:
+comments[5]{created_at,author,text}:
   "2026-12-29T03:09:39.959Z",pi-glm,"Left projectWorkspaces. It reads a root the caller names, not this command's tracker. Copying the running pm's item types onto that root would describe the wrong project."
   "2026-12-29T03:09:42.649Z",pi-glm,"Repair. src/package-types.ts holds the scope. blocker-cuts, contract and evidence-path read the complete list through it. explain and the other graph loads pass the installed types to the item type registry inside that scope. refresh does the same for its full read and for a single changed item."
   "2026-12-29T03:22:37.603Z",pi-glm,"Revert proof. With the five source files restored to their previous contents and the package rebuilt, the real-process test failed. pm-graph blocker-cuts returned UNKNOWN_GOAL for the plant. Restoring the source and rebuilding made the build succeed again."
   "2026-12-29T03:48:45.703Z",pi-glm,"The new test and the test files of the changed commands passed: 39 passed, 0 failed. That run included blocker-cuts, contract, evidence-path, explain and export."
+  "2026-12-29T04:50:58.127Z",claude-orchestrator,"Review: an existing checkpoint of refresh would have stayed without these items until each one changes. Now the next refresh adds every item whose history the checkpoint knows but whose content it lacks. Isolation of the scope was tried with pm 2026.10.13, the oldest allowed version: no hook runs in it and the running pm keeps its registry, also after an error."
 files[7]{path,scope}:
   src/blocker-cuts-command.ts,project
   src/contraction-command.ts,project
