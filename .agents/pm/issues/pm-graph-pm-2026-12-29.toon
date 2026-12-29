@@ -1,12 +1,12 @@
 id: pm-graph-pm-2026-12-29
 title: Work with pm 2026.12.29
-description: "With pm 2026.12.29 one test of the package fails: it expects the item id before the options in the command that pm suggests after a missing option. The weekly update would stop there. The issue sync uses pm-github 2026.12.25, whose guard stops with pm 2026.12.26 and newer."
+description: "With pm 2026.12.29 one test of the package fails: it expects the item id before the options in the command that pm suggests after a missing option. The weekly update would stop there. The issue sync uses pm-github 2026.12.25. With that pin the sync of pm-jev broke off on 2026-12-29 (pm 2026.12.25, 'Extension mutation guard pm-github-closure-fence failed before import'), and it works with 2026.12.29."
 type: Issue
 status: closed
 priority: 2
 tags: []
 created_at: "2026-12-29T14:40:45.334Z"
-updated_at: "2026-12-29T14:40:54.545Z"
+updated_at: "2026-12-29T15:02:17.037Z"
 closed_at: "2026-12-29T14:40:53.477Z"
 completed_at: "2026-12-29T14:40:53.477Z"
 author: claude-orchestrator
