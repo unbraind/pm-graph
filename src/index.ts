@@ -2451,10 +2451,11 @@ function ambiguousItemIdError(label: string, input: string, matches: string[]): 
  * sorted first so resolution and ambiguity ordering are deterministic.
  *
  * @param known - All items of the project, where `itemIds` is a selection of them.
+ * @param canInclude - Whether the command accepts `--include-closed` with its other options.
  * @returns The resolved id and the strategy that matched it.
  * @throws {PmCliExpectedError} On ambiguity or no match.
  */
-function resolveItemIdOrThrow(itemIds: string[], input: string, label: string, known?: ReadonlySet<string>): ItemIdResolution {
+function resolveItemIdOrThrow(itemIds: string[], input: string, label: string, known?: ReadonlySet<string>, canInclude = true): ItemIdResolution {
   const requested = input.trim();
   const ids = [...new Set(itemIds)].sort((a, b) => a.localeCompare(b));
 
@@ -2464,7 +2465,7 @@ function resolveItemIdOrThrow(itemIds: string[], input: string, label: string, k
   // The item that was named must not be taken for another one whose id begins like its own.
   if (known?.has(requested)) {
     throw commandError(
-      `${label} "${requested}" was not found among the selected items: it is finished, or --filter or --root leaves it out. Pass --include-closed to keep finished items.`,
+      `${label} "${requested}" was not found among the selected items: it is finished, or --filter or --root leaves it out.${canInclude ? " Pass --include-closed to keep finished items." : ""}`,
       EXIT_CODE.NOT_FOUND,
     );
   }
@@ -3672,7 +3673,7 @@ export function activate(host: ExtensionApi): void {
         canonicalDirection === "both" ? "both" : canonicalDirection === "incoming" ? "downstream" : "upstream";
       const { graph, known } = await shapedAnalyticsGraph(context, flags, false);
       const itemIds = [...itemNodeIds(graph)].sort();
-      const resolvedId = resolveItemIdOrThrow(itemIds, id, "Item", known).resolved;
+      const resolvedId = resolveItemIdOrThrow(itemIds, id, "Item", known, logicalDirection === "downstream").resolved;
       const edges = structuralEdges(graph);
       const wantDiagram = flags.format !== "text";
 

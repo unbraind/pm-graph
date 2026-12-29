@@ -34,6 +34,8 @@ test("analyses and shaped exports leave out items in a finished status of the pr
     await assert.rejects(run(command!, ...args), /was not found among the selected items: it is finished.*--include-closed/, command);
   }
   assert.equal((await run("explain", shipped, "--include-closed")).id, shipped);
+  // Upstream, impact cannot include finished items, so it does not offer that.
+  await assert.rejects(run("impact", shipped, "--direction", "upstream"), (error: Error) => /it is finished/.test(error.message) && !error.message.includes("--include-closed"));
   await client.delete(similar);
   const shaped = JSON.stringify(await run("export", "--edges", "deps"));
   assert.ok(shaped.includes(review) && shaped.includes(open) && !shaped.includes("Sent out"), shaped);
