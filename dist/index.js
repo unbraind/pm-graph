@@ -859,7 +859,7 @@ export function parseAnalyticsFlags(args) {
  * NOT_FOUND when --root cannot be resolved to a unique workspace item id.
  */
 async function shapedAnalyticsGraph(context, flags, depthNeedsRoot = true) {
-    if (depthNeedsRoot && flags.depth !== undefined && flags.root === undefined)
+    if (depthNeedsRoot && flags.depth !== undefined && !flags.root)
         throw commandError("--depth requires --root.", EXIT_CODE.USAGE);
     const full = await loadGraphForContext(context);
     const resolvedRoot = flags.root
