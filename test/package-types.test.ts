@@ -65,7 +65,10 @@ export default { activate(api) {
 }
 
 test("a refresh adds the items of package types that an earlier checkpoint left out", async (t) => {
-  const { root, pmRoot, plant, task } = await garden(t);
+  const { root, pmRoot, pm, plant, task } = await garden(t);
+  // A deleted item has a history without content too, and it stays out.
+  const old = JSON.parse(pm("create", "Task", "Old", "--json")) as { item?: { id: string }; id?: string };
+  pm("delete", (old.item?.id ?? old.id)!, "--force");
   const stateFile = join(root, "old.json");
   /** The items in the checkpoint after a refresh, with the reads that it reports. */
   const refresh = async () => {

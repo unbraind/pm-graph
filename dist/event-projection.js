@@ -261,6 +261,25 @@ async function item(pmRoot, id) {
         return located ? (await sdk().readLocatedItem(located, { schema: settings.schema })).document.metadata : null;
     });
 }
+/**
+ * Find the items that an earlier version of this package left out, because their
+ * type comes from another package. The checkpoint knows their history, but not
+ * their content. A deleted item looks the same there and is not found. Without
+ * such a package nothing can be left out, and nothing is looked up.
+ */
+async function itemsLeftOut(pmRoot, checkpoint, changed) {
+    const found = new Map();
+    if (!sdk().getActiveExtensionRegistrations()?.item_types.length)
+        return found;
+    const projected = new Set(checkpoint.contributions.map((c) => c.id));
+    const missing = Object.keys(checkpoint.versions).filter((id) => id !== "_workspace" && !projected.has(id) && !changed.has(id));
+    for (const id of missing) {
+        const current = await item(pmRoot, id);
+        if (current)
+            found.set(id, current);
+    }
+    return found;
+}
 /** Project a single authoritative SDK item using the package's existing producer. */
 function contribution(value) {
     const graph = graphFromItems([value], "projection", new Map());
@@ -365,13 +384,9 @@ export async function refreshEventProjection(options) {
         const versions = Object.fromEntries(versionMap);
         if (!rebuild && changed.has("_workspace"))
             return eventProjectionRefusal("CURSOR_GAP");
-        if (!rebuild) {
-            // Earlier versions left out items whose type comes from another package. The checkpoint knows their history, so they are added now.
-            const projected = new Set(checkpoint.contributions.map((c) => c.id));
-            for (const id of Object.keys(checkpoint.versions))
-                if (id !== "_workspace" && !projected.has(id) && !changed.has(id) && await item(pmRoot, id))
-                    changed.add(id);
-        }
+        const added = rebuild ? new Map() : await itemsLeftOut(pmRoot, checkpoint, changed);
+        for (const id of added.keys())
+            changed.add(id);
         if (!rebuild && changed.size === 0) {
             applyingSink = true;
             if (options.sink && await options.sink.apply({ expected: checkpoint.revision, revision: checkpoint.revision, projectKey: source, sourceHead: sourceHead(checkpoint), nodes: [], edges: [], removeNodes: [], removeEdges: [] }) === "conflict")
@@ -390,7 +405,7 @@ export async function refreshEventProjection(options) {
         else {
             const byId = new Map(checkpoint.contributions.map((c) => [c.id, c]));
             for (const id of changed) {
-                const current = await item(pmRoot, id);
+                const current = added.get(id) ?? await item(pmRoot, id);
                 itemReads++;
                 if (current)
                     byId.set(id, contribution(current));
