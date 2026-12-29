@@ -872,7 +872,7 @@ async function shapedAnalyticsGraph(context, flags, depthNeedsRoot = true) {
         : undefined;
     // Restrict to structural edges so neighborhood shaping follows dependencies,
     // not facet/tag links. The analytics functions also re-filter defensively.
-    return shapeGraph(full, {
+    const graph = shapeGraph(full, {
         finished,
         edges: "deps",
         includeClosed: flags.includeClosed,
@@ -880,6 +880,7 @@ async function shapedAnalyticsGraph(context, flags, depthNeedsRoot = true) {
         depth: flags.depth,
         filter: flags.filter,
     });
+    return { graph, known: new Set(itemNodeIds(full)) };
 }
 // ---------------------------------------------------------------------------
 // Cypher generation (for export)
@@ -2057,14 +2058,19 @@ function ambiguousItemIdError(label, input, matches) {
  * carrying {@link suggestItemIds} suggestions. The id list is de-duplicated and
  * sorted first so resolution and ambiguity ordering are deterministic.
  *
+ * @param known - All items of the project, where `itemIds` is a selection of them.
  * @returns The resolved id and the strategy that matched it.
  * @throws {PmCliExpectedError} On ambiguity or no match.
  */
-function resolveItemIdOrThrow(itemIds, input, label) {
+function resolveItemIdOrThrow(itemIds, input, label, known) {
     const requested = input.trim();
     const ids = [...new Set(itemIds)].sort((a, b) => a.localeCompare(b));
     if (ids.includes(requested)) {
         return { input: requested, resolved: requested, strategy: "exact" };
+    }
+    // The item that was named must not be taken for another one whose id begins like its own.
+    if (known?.has(requested)) {
+        throw commandError(`${label} "${requested}" was not found among the selected items: it is finished, or --filter or --root leaves it out. Pass --include-closed to keep finished items.`, EXIT_CODE.NOT_FOUND);
     }
     const query = requested.toLowerCase();
     const caseInsensitive = ids.filter((id) => id.toLowerCase() === query);
@@ -2469,7 +2475,7 @@ function argsHaveFlag(args, longName) {
  */
 async function loadShapedAnalytics(context) {
     const flags = parseAnalyticsFlags(context.args ?? []);
-    const graph = orderGraph(await shapedAnalyticsGraph(context, flags));
+    const graph = orderGraph((await shapedAnalyticsGraph(context, flags)).graph);
     const edges = structuralEdges(graph);
     const items = [...itemNodeIds(graph)].sort();
     return { flags, graph, edges, items };
@@ -3002,7 +3008,7 @@ export function activate(host) {
                 };
             }
             const flags = parseAnalyticsFlags(context.args ?? []);
-            const graph = await shapedAnalyticsGraph(context, flags);
+            const { graph } = await shapedAnalyticsGraph(context, flags);
             const report = analyzeGraph(graph);
             return { ok: true, ...report };
         },
@@ -3068,10 +3074,10 @@ export function activate(host) {
             if (!from || !to) {
                 throw commandError("Usage: pm pm-graph path <from> <to>\nExample: pm pm-graph path pm-ep18 pm-hd71", EXIT_CODE.USAGE);
             }
-            const graph = await shapedAnalyticsGraph(context, flags);
+            const { graph, known } = await shapedAnalyticsGraph(context, flags);
             const itemIds = [...itemNodeIds(graph)].sort();
-            const resolvedFrom = resolveItemIdOrThrow(itemIds, from, "Source item").resolved;
-            const resolvedTo = resolveItemIdOrThrow(itemIds, to, "Target item").resolved;
+            const resolvedFrom = resolveItemIdOrThrow(itemIds, from, "Source item", known).resolved;
+            const resolvedTo = resolveItemIdOrThrow(itemIds, to, "Target item", known).resolved;
             const edges = structuralEdges(graph);
             const path = shortestPath(edges, resolvedFrom, resolvedTo);
             return {
@@ -3178,9 +3184,9 @@ export function activate(host) {
             const rawDirection = flags.direction ?? "downstream";
             const canonicalDirection = mapImpactDirection(rawDirection);
             const logicalDirection = canonicalDirection === "both" ? "both" : canonicalDirection === "incoming" ? "downstream" : "upstream";
-            const graph = await shapedAnalyticsGraph(context, flags, false);
+            const { graph, known } = await shapedAnalyticsGraph(context, flags, false);
             const itemIds = [...itemNodeIds(graph)].sort();
-            const resolvedId = resolveItemIdOrThrow(itemIds, id, "Item").resolved;
+            const resolvedId = resolveItemIdOrThrow(itemIds, id, "Item", known).resolved;
             const edges = structuralEdges(graph);
             const wantDiagram = flags.format !== "text";
             // Try the canonical registry-aware `pm graph impact` engine first. The
@@ -3301,7 +3307,7 @@ export function activate(host) {
                 includeClosed: flags.includeClosed,
                 filter: flags.filter,
             });
-            const resolvedId = resolveItemIdOrThrow([...itemNodeIds(graph)].sort(), id, "Item").resolved;
+            const resolvedId = resolveItemIdOrThrow([...itemNodeIds(graph)].sort(), id, "Item", new Set(itemNodeIds(full))).resolved;
             const report = explainItem(graph, resolvedId);
             if (!report) {
                 throw commandError(`Item "${resolvedId}" was not found in the workspace graph.`, EXIT_CODE.NOT_FOUND);

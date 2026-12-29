@@ -1068,7 +1068,7 @@ export function parseAnalyticsFlags(args: string[]): AnalyticsFlags {
  * --include-closed and an optional --root/--depth neighborhood). Throws
  * NOT_FOUND when --root cannot be resolved to a unique workspace item id.
  */
-async function shapedAnalyticsGraph(context: CommandContext, flags: AnalyticsFlags, depthNeedsRoot = true): Promise<Graph> {
+async function shapedAnalyticsGraph(context: CommandContext, flags: AnalyticsFlags, depthNeedsRoot = true): Promise<{ graph: Graph; known: ReadonlySet<string> }> {
   if (depthNeedsRoot && flags.depth !== undefined && !flags.root) throw commandError("--depth requires --root.", EXIT_CODE.USAGE);
   const { graph: full, finished } = await loadShapeable(resolvePmRootForContext(context));
   const resolvedRoot = flags.root
@@ -1076,7 +1076,7 @@ async function shapedAnalyticsGraph(context: CommandContext, flags: AnalyticsFla
     : undefined;
   // Restrict to structural edges so neighborhood shaping follows dependencies,
   // not facet/tag links. The analytics functions also re-filter defensively.
-  return shapeGraph(full, {
+  const graph = shapeGraph(full, {
     finished,
     edges: "deps",
     includeClosed: flags.includeClosed,
@@ -1084,6 +1084,7 @@ async function shapedAnalyticsGraph(context: CommandContext, flags: AnalyticsFla
     depth: flags.depth,
     filter: flags.filter,
   });
+  return { graph, known: new Set(itemNodeIds(full)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -2449,15 +2450,23 @@ function ambiguousItemIdError(label: string, input: string, matches: string[]): 
  * carrying {@link suggestItemIds} suggestions. The id list is de-duplicated and
  * sorted first so resolution and ambiguity ordering are deterministic.
  *
+ * @param known - All items of the project, where `itemIds` is a selection of them.
  * @returns The resolved id and the strategy that matched it.
  * @throws {PmCliExpectedError} On ambiguity or no match.
  */
-function resolveItemIdOrThrow(itemIds: string[], input: string, label: string): ItemIdResolution {
+function resolveItemIdOrThrow(itemIds: string[], input: string, label: string, known?: ReadonlySet<string>): ItemIdResolution {
   const requested = input.trim();
   const ids = [...new Set(itemIds)].sort((a, b) => a.localeCompare(b));
 
   if (ids.includes(requested)) {
     return { input: requested, resolved: requested, strategy: "exact" };
+  }
+  // The item that was named must not be taken for another one whose id begins like its own.
+  if (known?.has(requested)) {
+    throw commandError(
+      `${label} "${requested}" was not found among the selected items: it is finished, or --filter or --root leaves it out. Pass --include-closed to keep finished items.`,
+      EXIT_CODE.NOT_FOUND,
+    );
   }
 
   const query = requested.toLowerCase();
@@ -2856,7 +2865,7 @@ async function loadShapedAnalytics(context: CommandContext): Promise<{
   items: string[];
 }> {
   const flags = parseAnalyticsFlags(context.args ?? []);
-  const graph = orderGraph(await shapedAnalyticsGraph(context, flags));
+  const graph = orderGraph((await shapedAnalyticsGraph(context, flags)).graph);
   const edges = structuralEdges(graph);
   const items = [...itemNodeIds(graph)].sort();
   return { flags, graph, edges, items };
@@ -3457,7 +3466,7 @@ export function activate(host: ExtensionApi): void {
         };
       }
       const flags = parseAnalyticsFlags(context.args ?? []);
-      const graph = await shapedAnalyticsGraph(context, flags);
+      const { graph } = await shapedAnalyticsGraph(context, flags);
       const report = analyzeGraph(graph);
       return { ok: true, ...report };
     },
@@ -3534,10 +3543,10 @@ export function activate(host: ExtensionApi): void {
           EXIT_CODE.USAGE,
         );
       }
-      const graph = await shapedAnalyticsGraph(context, flags);
+      const { graph, known } = await shapedAnalyticsGraph(context, flags);
       const itemIds = [...itemNodeIds(graph)].sort();
-      const resolvedFrom = resolveItemIdOrThrow(itemIds, from, "Source item").resolved;
-      const resolvedTo = resolveItemIdOrThrow(itemIds, to, "Target item").resolved;
+      const resolvedFrom = resolveItemIdOrThrow(itemIds, from, "Source item", known).resolved;
+      const resolvedTo = resolveItemIdOrThrow(itemIds, to, "Target item", known).resolved;
       const edges = structuralEdges(graph);
       const path = shortestPath(edges, resolvedFrom, resolvedTo);
       return {
@@ -3661,9 +3670,9 @@ export function activate(host: ExtensionApi): void {
       const canonicalDirection = mapImpactDirection(rawDirection);
       const logicalDirection: "downstream" | "upstream" | "both" =
         canonicalDirection === "both" ? "both" : canonicalDirection === "incoming" ? "downstream" : "upstream";
-      const graph = await shapedAnalyticsGraph(context, flags, false);
+      const { graph, known } = await shapedAnalyticsGraph(context, flags, false);
       const itemIds = [...itemNodeIds(graph)].sort();
-      const resolvedId = resolveItemIdOrThrow(itemIds, id, "Item").resolved;
+      const resolvedId = resolveItemIdOrThrow(itemIds, id, "Item", known).resolved;
       const edges = structuralEdges(graph);
       const wantDiagram = flags.format !== "text";
 
@@ -3791,7 +3800,7 @@ export function activate(host: ExtensionApi): void {
         includeClosed: flags.includeClosed,
         filter: flags.filter,
       });
-      const resolvedId = resolveItemIdOrThrow([...itemNodeIds(graph)].sort(), id, "Item").resolved;
+      const resolvedId = resolveItemIdOrThrow([...itemNodeIds(graph)].sort(), id, "Item", new Set(itemNodeIds(full))).resolved;
       const report = explainItem(graph, resolvedId);
       if (!report) {
         throw commandError(
