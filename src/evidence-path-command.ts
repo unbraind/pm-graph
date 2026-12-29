@@ -1,6 +1,7 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { resolve } from "node:path";
-import { defineCommand, defineFlag, listAllComplete } from "@unbrained/pm-cli/sdk";
+import { defineCommand, defineFlag } from "@unbrained/pm-cli/sdk";
+import { readCompleteItems } from "./package-types.ts";
 import { evidencePathInputFromGraph, evidencePathRefusal, explainEvidencePath } from "./evidence-path.ts";
 import type { EvidencePathInput } from "./evidence-path.ts";
 import { graphFromItems } from "./index.ts";
@@ -49,8 +50,8 @@ export function registerEvidencePath(api: ExtensionApi, resolveRoot: (context: C
       let costs: unknown;
       try { costs = readCosts(resolve(context.cwd ?? process.cwd(), options.costs)); }
       catch { return evidencePathRefusal("INPUT_UNAVAILABLE", "Supply a stable readable regular JSON costs file <=4 MiB; use a dense array of {id,cost} records, not clipped host output."); }
-      let snapshot: Awaited<ReturnType<typeof listAllComplete>>;
-      try { snapshot = await listAllComplete({}, { pmRoot: resolveRoot(context), noExtensions: true }); }
+      let snapshot: Awaited<ReturnType<typeof readCompleteItems>>;
+      try { snapshot = await readCompleteItems(resolveRoot(context)); }
       catch { return evidencePathRefusal("SOURCE_INCOMPLETE", "Restore a complete readable tracker; verify pm list --all --full --strict-read --output-limit unbounded --output-budget unbounded, then retry."); }
       const graph = graphFromItems(snapshot.items, ".", new Map(), { includeFacets: false });
       const input = evidencePathInputFromGraph(graph, { from: args[0], to: args[1], costs: costs as EvidencePathInput["costs"],

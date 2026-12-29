@@ -1,7 +1,8 @@
-import { defineCommand, defineFlag, listAllComplete } from "@unbrained/pm-cli/sdk";
+import { defineCommand, defineFlag } from "@unbrained/pm-cli/sdk";
 import { contractGraph, contractionRefusal, contractionInputFromGraph } from "./contraction.js";
 import { graphFromItems } from "./index.js";
-/** Register a certified, extension-free, read-only contraction over the source SDK view. */
+import { readCompleteItems } from "./package-types.js";
+/** Register a certified read-only contraction that keeps installed item types and loads no other package. */
 export function registerContraction(api, resolveRoot) {
     api.registerCommand(defineCommand({
         name: "pm-graph contract",
@@ -21,7 +22,7 @@ export function registerContraction(api, resolveRoot) {
             let root;
             try {
                 root = resolveRoot(context);
-                snapshot = await listAllComplete({}, { pmRoot: root, noExtensions: true });
+                snapshot = await readCompleteItems(root);
             }
             catch {
                 return contractionRefusal("SOURCE_INCOMPLETE", "Restore a readable complete tracker; verify pm list --all --full --strict-read --output-limit unbounded --output-budget unbounded, then retry.");

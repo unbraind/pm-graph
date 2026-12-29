@@ -4,6 +4,7 @@ import { constants } from "node:fs";
 import { open, mkdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { graphFromItems } from "./index.js";
+import { readCompleteItems, trackerTypes, withPackageTypes } from "./package-types.js";
 /** Lazy supported package-export resolution, independent of executable paths and symlinks. */
 const requireSdk = createRequire(import.meta.url);
 /** Acquire the supported SDK only when projection storage is used. */
@@ -251,12 +252,14 @@ function eventGeneration(previous, rebuild) {
         return { versions: {} };
     return { cursor: previous.cursor, anchor: previous.anchor, versions: { ...previous.versions } };
 }
-/** Use the SDK's exact item reader, including configured schemas, without child/corpus scans. */
+/** Use the SDK's exact item reader, including configured schemas and installed item types, without child scans or other packages. */
 async function item(pmRoot, id) {
-    const settings = await sdk().readSettings(pmRoot);
-    const registry = sdk().resolveItemTypeRegistry(settings);
-    const located = await sdk().locateItem(pmRoot, id, undefined, settings.item_format, registry.type_to_folder);
-    return located ? (await sdk().readLocatedItem(located, { schema: settings.schema })).document.metadata : null;
+    return withPackageTypes(pmRoot, async () => {
+        const settings = await sdk().readSettings(pmRoot);
+        const registry = trackerTypes(settings);
+        const located = await sdk().locateItem(pmRoot, id, undefined, settings.item_format, registry.type_to_folder);
+        return located ? (await sdk().readLocatedItem(located, { schema: settings.schema })).document.metadata : null;
+    });
 }
 /** Project a single authoritative SDK item using the package's existing producer. */
 function contribution(value) {
@@ -371,7 +374,7 @@ export async function refreshEventProjection(options) {
         let contributions;
         let itemReads = 0;
         if (rebuild) {
-            const snapshot = sdk().certifyCompleteListResult(await sdk().listAllComplete({}, { pmRoot, noExtensions: true }));
+            const snapshot = sdk().certifyCompleteListResult(await readCompleteItems(pmRoot));
             if (snapshot.items.length > MAX)
                 return eventProjectionRefusal("LIMIT");
             contributions = snapshot.items.map(contribution);

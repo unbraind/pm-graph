@@ -1,6 +1,7 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { resolve } from "node:path";
-import { defineCommand, defineFlag, listAllComplete } from "@unbrained/pm-cli/sdk";
+import { defineCommand, defineFlag } from "@unbrained/pm-cli/sdk";
+import { readCompleteItems } from "./package-types.js";
 import { evidencePathInputFromGraph, evidencePathRefusal, explainEvidencePath } from "./evidence-path.js";
 import { graphFromItems } from "./index.js";
 /** Read a bounded regular costs JSON file; never block on a FIFO or echo its contents. */
@@ -57,7 +58,7 @@ export function registerEvidencePath(api, resolveRoot) {
             }
             let snapshot;
             try {
-                snapshot = await listAllComplete({}, { pmRoot: resolveRoot(context), noExtensions: true });
+                snapshot = await readCompleteItems(resolveRoot(context));
             }
             catch {
                 return evidencePathRefusal("SOURCE_INCOMPLETE", "Restore a complete readable tracker; verify pm list --all --full --strict-read --output-limit unbounded --output-budget unbounded, then retry.");

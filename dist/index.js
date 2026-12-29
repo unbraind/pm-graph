@@ -16,9 +16,10 @@ import { existsSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createPmCliExpectedError, isPmCliExpectedError, EXIT_CODE, listAllItemMetadata, readSettings, resolveItemTypeRegistry, resolveImplicitPmRoot, resolveWorkspaceRelationshipKindRegistry, } from "@unbrained/pm-cli/sdk";
+import { createPmCliExpectedError, isPmCliExpectedError, EXIT_CODE, listAllItemMetadata, readSettings, resolveImplicitPmRoot, resolveWorkspaceRelationshipKindRegistry, } from "@unbrained/pm-cli/sdk";
 import { runGraph } from "@unbrained/pm-cli/sdk/graph";
 import { registerBlockerCuts } from "./blocker-cuts-command.js";
+import { trackerTypes, withPackageTypes } from "./package-types.js";
 export { minimalBlockerCuts } from "./blocker-cuts.js";
 const EXTENSION_VERSION = "2026.12.28";
 // ---------------------------------------------------------------------------
@@ -662,17 +663,20 @@ export function graphFromItems(items, workspace, depsByItem, options = {}) {
  * `listAllItemMetadata` payload already carries `dependencies[]`,
  * `blocked_by`, `tags`, and facet fields, so a single call is enough to build
  * the full graph — no per-item `pm deps` round-trips and no unused `--include-body`
- * body payload are needed. The configured SDK type registry and schema are
- * supplied explicitly so custom item folders receive the same projection.
+ * body payload are needed. The configured SDK type registry, the item types of
+ * the installed packages, and the schema are supplied explicitly so those folders
+ * receive the same projection. The read loads nothing else of those packages.
  */
 async function fetchItemsViaSdk(pmRoot) {
     // Validate here as well as in resolvePmRootForContext: the exporter pipeline
     // reaches loadGraphFromPath(pmRoot) directly, with no CommandContext involved.
     assertPmTracker(pmRoot);
     try {
-        const settings = await readSettings(pmRoot);
-        const registry = resolveItemTypeRegistry(settings);
-        return await listAllItemMetadata(pmRoot, settings.item_format, registry.type_to_folder, undefined, settings.schema);
+        return await withPackageTypes(pmRoot, async () => {
+            const settings = await readSettings(pmRoot);
+            const registry = trackerTypes(settings);
+            return await listAllItemMetadata(pmRoot, settings.item_format, registry.type_to_folder, undefined, settings.schema);
+        });
     }
     catch (err) {
         // The shell-out this replaced threw expected errors, so its failures carried an

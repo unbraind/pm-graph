@@ -1,10 +1,11 @@
-import { defineCommand, defineFlag, listAllComplete } from "@unbrained/pm-cli/sdk";
+import { defineCommand, defineFlag } from "@unbrained/pm-cli/sdk";
 import { contractGraph, contractionRefusal, contractionInputFromGraph } from "./contraction.ts";
 import type { ContractionInput } from "./contraction.ts";
 import { graphFromItems } from "./index.ts";
+import { readCompleteItems } from "./package-types.ts";
 import type { CommandContext, ExtensionApi } from "./index.ts";
 
-/** Register a certified, extension-free, read-only contraction over the source SDK view. */
+/** Register a certified read-only contraction that keeps installed item types and loads no other package. */
 export function registerContraction(
   api: ExtensionApi,
   resolveRoot: (context: CommandContext) => string,
@@ -23,11 +24,11 @@ export function registerContraction(
     examples: ["pm pm-graph contract goal-id prerequisite-id --edges BLOCKED_BY,CHILD_OF --json"],
     failure_hints: ["Use exact ids and explicit edge types; reduce boundary count on WORK_LIMIT; restore a complete source on SOURCE_INCOMPLETE."],
     run: async (context: CommandContext) => {
-      let snapshot: Awaited<ReturnType<typeof listAllComplete>>;
+      let snapshot: Awaited<ReturnType<typeof readCompleteItems>>;
       let root: string;
       try {
         root = resolveRoot(context);
-        snapshot = await listAllComplete({}, { pmRoot: root, noExtensions: true });
+        snapshot = await readCompleteItems(root);
       } catch {
         return contractionRefusal("SOURCE_INCOMPLETE", "Restore a readable complete tracker; verify pm list --all --full --strict-read --output-limit unbounded --output-budget unbounded, then retry.");
       }

@@ -6,6 +6,7 @@ import path from "node:path";
 import type * as PmSdk from "@unbrained/pm-cli/sdk";
 import type { ItemMetadata, MutationEvent, MutationEventPage } from "@unbrained/pm-cli/sdk";
 import { graphFromItems } from "./index.ts";
+import { readCompleteItems, trackerTypes, withPackageTypes } from "./package-types.ts";
 import type { Graph, GraphNode, GraphRelationship } from "./index.ts";
 
 /** Lazy supported package-export resolution, independent of executable paths and symlinks. */
@@ -246,12 +247,14 @@ function eventGeneration(previous: EventProjectionState | null, rebuild: boolean
   if (rebuild || previous === null) return { versions: {} };
   return { cursor: previous.cursor, anchor: previous.anchor, versions: { ...previous.versions } };
 }
-/** Use the SDK's exact item reader, including configured schemas, without child/corpus scans. */
+/** Use the SDK's exact item reader, including configured schemas and installed item types, without child scans or other packages. */
 async function item(pmRoot: string, id: string): Promise<ItemMetadata | null> {
-  const settings = await sdk().readSettings(pmRoot);
-  const registry = sdk().resolveItemTypeRegistry(settings);
-  const located = await sdk().locateItem(pmRoot, id, undefined, settings.item_format, registry.type_to_folder);
-  return located ? (await sdk().readLocatedItem(located, { schema: settings.schema })).document.metadata : null;
+  return withPackageTypes(pmRoot, async () => {
+    const settings = await sdk().readSettings(pmRoot);
+    const registry = trackerTypes(settings);
+    const located = await sdk().locateItem(pmRoot, id, undefined, settings.item_format, registry.type_to_folder);
+    return located ? (await sdk().readLocatedItem(located, { schema: settings.schema })).document.metadata : null;
+  });
 }
 /** Project a single authoritative SDK item using the package's existing producer. */
 function contribution(value: ItemMetadata): Contribution {
@@ -352,7 +355,7 @@ export async function refreshEventProjection(options: EventProjectionOptions): P
     let contributions: Contribution[];
     let itemReads = 0;
     if (rebuild) {
-      const snapshot = sdk().certifyCompleteListResult(await sdk().listAllComplete({}, { pmRoot, noExtensions: true }));
+      const snapshot = sdk().certifyCompleteListResult(await readCompleteItems(pmRoot));
       if (snapshot.items.length > MAX) return eventProjectionRefusal("LIMIT");
       contributions = snapshot.items.map(contribution);
       itemReads = snapshot.items.length;

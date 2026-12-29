@@ -1,5 +1,5 @@
-import { listAllComplete } from "@unbrained/pm-cli/sdk";
 import type { PmCompleteListCertificate } from "@unbrained/pm-cli/sdk";
+import { readCompleteItems } from "./package-types.ts";
 import type { BlockerCutReceipt, BlockerCutRefusalCode } from "./blocker-cuts.ts";
 import type { CommandContext, ExtensionApi, Graph } from "./index.ts";
 /** Structured CLI refusal; the host honors exit_code while retaining the full result. */
@@ -17,5 +17,5 @@ export type BlockerCutCommandRefusal = {
     receipt?: BlockerCutReceipt;
     source?: PmCompleteListCertificate;
 };
-/** Register the offline command; source reads are strict, complete, and extension-free. */
-export declare function registerBlockerCuts(api: ExtensionApi, resolveRoot: (context: CommandContext) => string, project: (items: Awaited<ReturnType<typeof listAllComplete>>["items"], root: string) => Graph): void;
+/** Register the offline command; source reads are strict and complete, and keep installed item types without loading other packages. */
+export declare function registerBlockerCuts(api: ExtensionApi, resolveRoot: (context: CommandContext) => string, project: (items: Awaited<ReturnType<typeof readCompleteItems>>["items"], root: string) => Graph): void;
