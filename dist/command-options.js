@@ -4,7 +4,7 @@ const NEIGHBORHOOD = {
     "--root <id>": "Restrict to the neighborhood of an item id",
     "--depth <n>": "Max hop distance from --root (non-negative integer; requires --root)",
 };
-const DIAGRAM = { "--format <text|mermaid|graphml|dot>": "Print the result as a diagram instead of an object (default: text)" };
+const DIAGRAM = { "--format <text|mermaid|graphml|dot>": "Print the result as a diagram too (default: text, the result object only)" };
 /** One entry per command. The options stand here only; the usage help of the commands reads them too. */
 const SURFACES = {
     "pm-graph export": {
@@ -37,11 +37,11 @@ const SURFACES = {
         options: {
             "--direction <downstream|upstream|both>": "downstream (default): dependents that break if the item changes; upstream: its prerequisites and blockers; both: the union. upstream and both cannot be combined with --include-closed",
             "--root <id>": "Keep only items in the neighborhood of this item id",
-            "--depth <n>": "Maximum traversal depth (non-negative integer; not applied with --include-closed)",
+            "--depth <n>": "Maximum traversal depth (non-negative integer; with --include-closed it only limits the neighborhood of --root)",
             "--limit <n>": "Maximum number of returned impact rows (non-negative integer; not applied with --include-closed)",
             ...FILTER,
             "--include-closed": "Include closed/canceled items in the impact set (only with --direction downstream)",
-            "--format <text|json|mermaid|graphml|dot>": "Print the impact subgraph as a diagram; text and json (default) return the result object",
+            "--format <text|json|mermaid|graphml|dot>": "Print the impact subgraph as a diagram too; text and json (default) give the result object only",
         },
         examples: ["pm pm-graph impact pm-ab12 --direction both --limit 20"],
     },
@@ -93,8 +93,12 @@ function optionArguments(options, parsed) {
         const value = parsed[long.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())];
         if (value === undefined || value === false)
             return [];
-        // A value such as `-graph.dot` or `--help` stays behind its option, or the command would take it for one.
-        return placeholder === undefined ? [long] : [value].flat().map(String).flatMap((entry) => entry.startsWith("-") ? [`${long}=${entry}`] : [long, entry]);
+        if (placeholder === undefined)
+            return [long];
+        // A text such as `-graph.dot` or `--help` stays behind its option, or the command would take it for one. Numbers and ids
+        // go separately: the commands refuse one with a dash and say what they expect.
+        const inline = placeholder !== "n" && placeholder !== "ids";
+        return [value].flat().map(String).flatMap((entry) => inline && entry.startsWith("-") ? [`${long}=${entry}`] : [long, entry]);
     });
 }
 /**

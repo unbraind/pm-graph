@@ -59,6 +59,8 @@ test("pm shows the options, passes them on and refuses an unknown one", async (t
   assert.ok(existsSync(join(root, "-graph.dot")));
   assert.deepEqual((JSON.parse(run("path", plant, soil, "--root", soil, "--depth", "1", "--json").stdout) as { found: boolean }).found, true);
   assert.match(run("analyze", "--depth", "abc").stderr, /Invalid --depth "abc"/, "the message of the command stays");
+  assert.match(run("path", plant, soil, "--depth", "0").stderr, /--depth requires --root/);
+  assert.match(run("snapshot-impact", "a.json", "b.json", soil, "--limit=-1", "--json").stdout, /Supply an integer after each numeric flag/);
   const unknown = run("analyze", "--dept", "1");
   assert.equal(unknown.status, 2);
   assert.match(unknown.stderr, /Unknown option '--dept'/);

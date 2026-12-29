@@ -858,7 +858,9 @@ export function parseAnalyticsFlags(args) {
  * --include-closed and an optional --root/--depth neighborhood). Throws
  * NOT_FOUND when --root cannot be resolved to a unique workspace item id.
  */
-async function shapedAnalyticsGraph(context, flags) {
+async function shapedAnalyticsGraph(context, flags, depthNeedsRoot = true) {
+    if (depthNeedsRoot && flags.depth !== undefined && flags.root === undefined)
+        throw commandError("--depth requires --root.", EXIT_CODE.USAGE);
     const full = await loadGraphForContext(context);
     const resolvedRoot = flags.root
         ? resolveItemIdOrThrow([...itemNodeIds(full)].sort(), flags.root, "--root node").resolved
@@ -3170,7 +3172,7 @@ export function activate(host) {
             const rawDirection = flags.direction ?? "downstream";
             const canonicalDirection = mapImpactDirection(rawDirection);
             const logicalDirection = canonicalDirection === "both" ? "both" : canonicalDirection === "incoming" ? "downstream" : "upstream";
-            const graph = await shapedAnalyticsGraph(context, flags);
+            const graph = await shapedAnalyticsGraph(context, flags, false);
             const itemIds = [...itemNodeIds(graph)].sort();
             const resolvedId = resolveItemIdOrThrow(itemIds, id, "Item").resolved;
             const edges = structuralEdges(graph);
