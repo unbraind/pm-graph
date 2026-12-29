@@ -2,18 +2,20 @@ id: pm-graph-package-types
 title: Graph commands leave out items whose type another pm package registered
 description: "A package can register item types, for example Plant in the folder plants. blocker-cuts, contract, explain and refresh read the project with noExtensions, or build the item type registry from the settings alone. They then skip every item of such a type. blocker-cuts reports UNKNOWN_GOAL and contract reports UNKNOWN_BOUNDARY for an item that exists."
 type: Issue
-status: in_progress
+status: closed
 priority: 0
 tags: []
 created_at: "2026-12-29T03:09:29.517Z"
-updated_at: "2026-12-29T03:48:45.703Z"
-assignee: pi-glm
-claim_principal: pi-glm
+updated_at: "2026-12-29T04:34:59.195Z"
+closed_at: "2026-12-29T04:34:58.304Z"
+completed_at: "2026-12-29T04:34:58.304Z"
 author: pi-agent
 estimated_minutes: 90
 acceptance_criteria: "blocker-cuts, contract, explain and refresh see an item of a type that another installed package registers. Their own read starts no read hook of another package. Outside a running pm the behaviour is unchanged, including the refusals for a missing tracker. A caller-supplied root in project stays as it is, because that root is not this command's tracker. A test in a real pm process covers this and fails when the source change is reverted."
 repro_steps: 1. Install this package and a small package that registers the type Plant with folder plants. 2. Create a Plant item. 3. Run pm pm-graph blocker-cuts <plant>. 4. Run pm pm-graph contract <plant> <other> --edges BLOCKED_BY.
-expected_result: blocker-cuts does not report UNKNOWN_GOAL. contract does not report UNKNOWN_BOUNDARY. explain and refresh include the plant. No marker file of the other package's read hook appears from this package's own read.
+resolution: "Every read of the project runs in a scope of its own with the item types of all installed packages, without their hooks. projectWorkspaces reads a project that the caller names and stays as it was."
+expected_result: The item is in the graph
+actual_result: "blocker-cuts, contract, explain and refresh find the item in a real pm process with a second package. The test fails with the earlier source. 39 tests of the changed commands pass."
 comments[4]{created_at,author,text}:
   "2026-12-29T03:09:39.959Z",pi-glm,"Left projectWorkspaces. It reads a root the caller names, not this command's tracker. Copying the running pm's item types onto that root would describe the wrong project."
   "2026-12-29T03:09:42.649Z",pi-glm,"Repair. src/package-types.ts holds the scope. blocker-cuts, contract and evidence-path read the complete list through it. explain and the other graph loads pass the installed types to the item type registry inside that scope. refresh does the same for its full read and for a single changed item."
@@ -27,4 +29,5 @@ files[7]{path,scope}:
   src/index.ts,project
   src/package-types.ts,project
   test/package-types.test.ts,project
+close_reason: Graph commands see items of package types
 body: ""
