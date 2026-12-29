@@ -2462,13 +2462,6 @@ function resolveItemIdOrThrow(itemIds: string[], input: string, label: string, k
   if (ids.includes(requested)) {
     return { input: requested, resolved: requested, strategy: "exact" };
   }
-  // The item that was named must not be taken for another one whose id begins like its own.
-  if (known?.has(requested)) {
-    throw commandError(
-      `${label} "${requested}" was not found among the selected items: it is finished, or --filter or --root leaves it out.${canInclude ? " Pass --include-closed to keep finished items." : ""}`,
-      EXIT_CODE.NOT_FOUND,
-    );
-  }
 
   const query = requested.toLowerCase();
   const caseInsensitive = ids.filter((id) => id.toLowerCase() === query);
@@ -2477,6 +2470,14 @@ function resolveItemIdOrThrow(itemIds: string[], input: string, label: string, k
   }
   if (caseInsensitive.length > 1) {
     throw ambiguousItemIdError(label, requested, caseInsensitive);
+  }
+
+  // The item that was named must not be taken for another one whose id begins like its own.
+  if ([...known ?? []].some((id) => id.toLowerCase() === query)) {
+    throw commandError(
+      `${label} "${requested}" was not found among the selected items: it is finished, or --filter or --root leaves it out.${canInclude ? " Pass --include-closed to keep finished items." : ""}`,
+      EXIT_CODE.NOT_FOUND,
+    );
   }
 
   const prefix = ids.filter((id) => id.toLowerCase().startsWith(query));

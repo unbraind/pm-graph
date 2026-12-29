@@ -30,7 +30,7 @@ test("analyses and shaped exports leave out items in a finished status of the pr
   assert.equal((await run("analyze")).itemCount, 2);
   // An id that begins like the one of the finished item is no stand-in for it.
   const similar = (await client.create({ id: `${shipped}-notes`, title: "Notes", type: "Task" })).item.id;
-  for (const [command, ...args] of [["explain", shipped], ["impact", shipped], ["path", shipped, open], ["path", open, shipped]]) {
+  for (const [command, ...args] of [["explain", shipped], ["explain", shipped.toUpperCase()], ["impact", shipped], ["path", shipped, open], ["path", open, shipped]]) {
     await assert.rejects(run(command!, ...args), /was not found among the selected items: it is finished.*--include-closed/, command);
   }
   assert.equal((await run("explain", shipped, "--include-closed")).id, shipped);
