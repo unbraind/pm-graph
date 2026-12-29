@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- The help of twelve graph commands names no option ([pm-graph-command-options](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-command-options.toon))
 - Graph commands leave out items whose type another pm package registered ([pm-graph-package-types](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-package-types.toon))
 
 ### Other
