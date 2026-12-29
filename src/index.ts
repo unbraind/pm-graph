@@ -38,6 +38,7 @@ import {
   type ImportExportContext,
   type ItemMetadata,
   resolveWorkspaceRelationshipKindRegistry,
+  resolveRuntimeStatusRegistry,
 } from "@unbrained/pm-cli/sdk";
 import type { ExtensionCommandReadOutput } from "@unbrained/pm-cli/sdk/authoring";
 import { runGraph, type GraphCommandOptions } from "@unbrained/pm-cli/sdk/graph";
@@ -931,6 +932,12 @@ async function loadGraphForContext(context: CommandContext): Promise<Graph> {
   return await loadGraphFromPath(pmRoot);
 }
 
+/** Load the graph of a project for {@link shapeGraph}, with the statuses that end an item there, its own ones included. */
+async function loadShapeable(pmRoot: string): Promise<{ graph: Graph; finished: ReadonlySet<string> }> {
+  const graph = await loadGraphFromPath(pmRoot);
+  return { graph, finished: resolveRuntimeStatusRegistry((await readSettings(pmRoot)).schema).terminal_statuses };
+}
+
 // ---------------------------------------------------------------------------
 // Analytics command flag parsing
 // ---------------------------------------------------------------------------
@@ -1061,21 +1068,23 @@ export function parseAnalyticsFlags(args: string[]): AnalyticsFlags {
  * --include-closed and an optional --root/--depth neighborhood). Throws
  * NOT_FOUND when --root cannot be resolved to a unique workspace item id.
  */
-async function shapedAnalyticsGraph(context: CommandContext, flags: AnalyticsFlags, depthNeedsRoot = true): Promise<Graph> {
+async function shapedAnalyticsGraph(context: CommandContext, flags: AnalyticsFlags, depthNeedsRoot = true): Promise<{ graph: Graph; known: ReadonlySet<string> }> {
   if (depthNeedsRoot && flags.depth !== undefined && !flags.root) throw commandError("--depth requires --root.", EXIT_CODE.USAGE);
-  const full = await loadGraphForContext(context);
+  const { graph: full, finished } = await loadShapeable(resolvePmRootForContext(context));
   const resolvedRoot = flags.root
     ? resolveItemIdOrThrow([...itemNodeIds(full)].sort(), flags.root, "--root node").resolved
     : undefined;
   // Restrict to structural edges so neighborhood shaping follows dependencies,
   // not facet/tag links. The analytics functions also re-filter defensively.
-  return shapeGraph(full, {
+  const graph = shapeGraph(full, {
+    finished,
     edges: "deps",
     includeClosed: flags.includeClosed,
     rootId: resolvedRoot,
     depth: flags.depth,
     filter: flags.filter,
   });
+  return { graph, known: new Set(itemNodeIds(full)) };
 }
 
 // ---------------------------------------------------------------------------
@@ -1189,19 +1198,19 @@ function edgeAllowed(type: string, filter: EdgeFilter): boolean {
 /**
  * Restrict a graph to the connected neighborhood of `rootId` within `depth`
  * hops (treating relationships as undirected for reachability), and optionally
- * drop closed items. Returns a new graph with consistently pruned nodes and
+ * drop finished items. Returns a new graph with consistently pruned nodes and
  * relationships. When `rootId` is undefined, only the edge/closed filters
  * apply.
  */
 function shapeGraph(
   graph: Graph,
-  opts: { edges: EdgeFilter; includeClosed: boolean; rootId?: string; depth?: number; filter?: NodeFilter },
+  opts: { finished: ReadonlySet<string>; edges: EdgeFilter; includeClosed: boolean; rootId?: string; depth?: number; filter?: NodeFilter },
 ): Graph {
   // 1. Filter relationships by the --edges selector first.
   let relationships = graph.relationships.filter((r) => edgeAllowed(r.type, opts.edges));
 
   // 2. Optionally drop PmItem nodes that fail --filter type=.../status=... and/or
-  // closed/canceled items (facets/external nodes are kept). Both selectors feed
+  // finished items (facets/external nodes are kept). Both selectors feed
   // a single `dropped` set so their node/edge pruning happens in one pass.
   const dropped = new Set<string>();
   let nodes = graph.nodes;
@@ -1216,7 +1225,7 @@ function shapeGraph(
     for (const node of graph.nodes) {
       const status = node.properties.status;
       const isItem = node.labels.includes("PmItem");
-      if (isItem && typeof status === "string" && (status === "closed" || status === "canceled")) {
+      if (isItem && typeof status === "string" && opts.finished.has(status)) {
         dropped.add(node.id);
       }
     }
@@ -2441,10 +2450,12 @@ function ambiguousItemIdError(label: string, input: string, matches: string[]): 
  * carrying {@link suggestItemIds} suggestions. The id list is de-duplicated and
  * sorted first so resolution and ambiguity ordering are deterministic.
  *
+ * @param known - All items of the project, where `itemIds` is a selection of them.
+ * @param canInclude - Whether the command accepts `--include-closed` with its other options.
  * @returns The resolved id and the strategy that matched it.
  * @throws {PmCliExpectedError} On ambiguity or no match.
  */
-function resolveItemIdOrThrow(itemIds: string[], input: string, label: string): ItemIdResolution {
+function resolveItemIdOrThrow(itemIds: string[], input: string, label: string, known?: ReadonlySet<string>, canInclude = true): ItemIdResolution {
   const requested = input.trim();
   const ids = [...new Set(itemIds)].sort((a, b) => a.localeCompare(b));
 
@@ -2459,6 +2470,14 @@ function resolveItemIdOrThrow(itemIds: string[], input: string, label: string): 
   }
   if (caseInsensitive.length > 1) {
     throw ambiguousItemIdError(label, requested, caseInsensitive);
+  }
+
+  // The item that was named must not be taken for another one whose id begins like its own.
+  if ([...known ?? []].some((id) => id.toLowerCase() === query)) {
+    throw commandError(
+      `${label} "${requested}" was not found among the selected items: it is finished, or --filter or --root leaves it out.${canInclude ? " Pass --include-closed to keep finished items." : ""}`,
+      EXIT_CODE.NOT_FOUND,
+    );
   }
 
   const prefix = ids.filter((id) => id.toLowerCase().startsWith(query));
@@ -2848,7 +2867,7 @@ async function loadShapedAnalytics(context: CommandContext): Promise<{
   items: string[];
 }> {
   const flags = parseAnalyticsFlags(context.args ?? []);
-  const graph = orderGraph(await shapedAnalyticsGraph(context, flags));
+  const graph = orderGraph((await shapedAnalyticsGraph(context, flags)).graph);
   const edges = structuralEdges(graph);
   const items = [...itemNodeIds(graph)].sort();
   return { flags, graph, edges, items };
@@ -3001,12 +3020,12 @@ export function activate(host: ExtensionApi): void {
       }
 
       const buildGraph = async (): Promise<Graph> => {
-        const fullGraph = await loadGraphForContext(context);
+        const { graph: fullGraph, finished } = await loadShapeable(resolvePmRootForContext(context));
         if (!shapingRequested) return fullGraph;
         if (root && !fullGraph.nodes.some((n) => n.id === root)) {
           throw commandError(`--root node "${root}" was not found in the workspace graph.`, EXIT_CODE.NOT_FOUND);
         }
-        return shapeGraph(fullGraph, { edges, includeClosed, rootId: root, depth, filter });
+        return shapeGraph(fullGraph, { finished, edges, includeClosed, rootId: root, depth, filter });
       };
 
       // No --format: preserve the original behaviour (graph object rendered by
@@ -3449,7 +3468,7 @@ export function activate(host: ExtensionApi): void {
         };
       }
       const flags = parseAnalyticsFlags(context.args ?? []);
-      const graph = await shapedAnalyticsGraph(context, flags);
+      const { graph } = await shapedAnalyticsGraph(context, flags);
       const report = analyzeGraph(graph);
       return { ok: true, ...report };
     },
@@ -3526,10 +3545,10 @@ export function activate(host: ExtensionApi): void {
           EXIT_CODE.USAGE,
         );
       }
-      const graph = await shapedAnalyticsGraph(context, flags);
+      const { graph, known } = await shapedAnalyticsGraph(context, flags);
       const itemIds = [...itemNodeIds(graph)].sort();
-      const resolvedFrom = resolveItemIdOrThrow(itemIds, from, "Source item").resolved;
-      const resolvedTo = resolveItemIdOrThrow(itemIds, to, "Target item").resolved;
+      const resolvedFrom = resolveItemIdOrThrow(itemIds, from, "Source item", known).resolved;
+      const resolvedTo = resolveItemIdOrThrow(itemIds, to, "Target item", known).resolved;
       const edges = structuralEdges(graph);
       const path = shortestPath(edges, resolvedFrom, resolvedTo);
       return {
@@ -3653,9 +3672,9 @@ export function activate(host: ExtensionApi): void {
       const canonicalDirection = mapImpactDirection(rawDirection);
       const logicalDirection: "downstream" | "upstream" | "both" =
         canonicalDirection === "both" ? "both" : canonicalDirection === "incoming" ? "downstream" : "upstream";
-      const graph = await shapedAnalyticsGraph(context, flags, false);
+      const { graph, known } = await shapedAnalyticsGraph(context, flags, false);
       const itemIds = [...itemNodeIds(graph)].sort();
-      const resolvedId = resolveItemIdOrThrow(itemIds, id, "Item").resolved;
+      const resolvedId = resolveItemIdOrThrow(itemIds, id, "Item", known, logicalDirection === "downstream").resolved;
       const edges = structuralEdges(graph);
       const wantDiagram = flags.format !== "text";
 
@@ -3776,12 +3795,14 @@ export function activate(host: ExtensionApi): void {
           EXIT_CODE.USAGE,
         );
       }
-      const graph = shapeGraph(await loadGraphForContext(context), {
+      const { graph: full, finished } = await loadShapeable(resolvePmRootForContext(context));
+      const graph = shapeGraph(full, {
+        finished,
         edges: "deps",
         includeClosed: flags.includeClosed,
         filter: flags.filter,
       });
-      const resolvedId = resolveItemIdOrThrow([...itemNodeIds(graph)].sort(), id, "Item").resolved;
+      const resolvedId = resolveItemIdOrThrow([...itemNodeIds(graph)].sort(), id, "Item", new Set(itemNodeIds(full))).resolved;
       const report = explainItem(graph, resolvedId);
       if (!report) {
         throw commandError(
@@ -3843,7 +3864,7 @@ export function activate(host: ExtensionApi): void {
 
     // The export pipeline provides pm_root; fall back to the in-process SDK
     // reader over the workspace cwd if a host ever omits it.
-    const fullGraph = await (ctx.pm_root ? loadGraphFromPath(ctx.pm_root) : loadGraphForContext({}));
+    const { graph: fullGraph, finished } = await loadShapeable(ctx.pm_root ? ctx.pm_root : resolvePmRootForContext({}));
 
     if (root && !fullGraph.nodes.some((n) => n.id === root)) {
       throw commandError(`--root node "${root}" was not found in the workspace graph.`, EXIT_CODE.NOT_FOUND);
@@ -3857,7 +3878,7 @@ export function activate(host: ExtensionApi): void {
         : [];
     const filter = parseNodeFilter(filterTerms);
 
-    const graph = shapeGraph(fullGraph, { edges, includeClosed, rootId: root, depth, filter });
+    const graph = shapeGraph(fullGraph, { finished, edges, includeClosed, rootId: root, depth, filter });
     const output = renderExport(format, graph);
 
     const rawOutput = readExportOption(options, "output");

@@ -1,0 +1,26 @@
+id: pm-graph-own-finished-status
+title: Finished work in a status of the project's own counts as open
+description: "analyze, cycles, path, critical-path, topo-sort, impact, explain and a shaped export leave out items that are closed or canceled. They compare the two names, so an item in a finished status of the project's own (pm schema add-status shipped --role terminal) stays in. In a project with 30 such items analyze counted 134 items instead of 104, and the critical path went through finished work."
+type: Issue
+status: closed
+priority: 1
+tags: []
+created_at: "2026-12-29T12:45:59.298Z"
+updated_at: "2026-12-29T12:46:11.499Z"
+closed_at: "2026-12-29T12:46:09.895Z"
+completed_at: "2026-12-29T12:46:09.895Z"
+author: claude-orchestrator
+estimated_minutes: 60
+acceptance_criteria: Every status with a terminal role counts as finished; --include-closed keeps these items as well; active statuses of the project's own stay in
+repro_steps: pm schema add-status shipped --role terminal; pm update <id> --status shipped; pm pm-graph topo-sort
+resolution: "The graph is loaded together with the terminal statuses of the project, and shapeGraph asks for those."
+expected_result: The shipped item is not listed
+actual_result: "A test with a finished and an active status of the project's own covers analyses, explain, the shaped export and the exporter. The tests of the analyses pass."
+files[3]{path,scope}:
+  README.md,project
+  src/index.ts,project
+  test/own-status.test.ts,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  npm run build && node --test test/own-status.test.ts,project,claude-orchestrator,"2026-12-29T12:46:08.352Z",local_mutation,fix/own-finished-status
+close_reason: "Finished work in a status of the project's own counts as open: repaired"
+body: ""
