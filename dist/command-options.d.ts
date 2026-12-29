@@ -2,6 +2,8 @@
 import type { ExtensionApi } from "./index.ts";
 /** The option lines of a command for its own usage help. */
 export declare function optionHelp(name: string): Record<string, string>;
+/** Split `--name=value` into two arguments for a command that reads the value after its option. */
+export declare function separateOptionValues(args: readonly string[]): string[];
 /**
  * Register each command with its arguments, options and examples, so that `--help`
  * shows them and pm refuses an unknown option. pm then takes the options out of the

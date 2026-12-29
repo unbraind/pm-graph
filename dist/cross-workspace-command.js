@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import path from "node:path";
+import { separateOptionValues } from "./command-options.js";
 import { projectWorkspaces, projectionRefusal } from "./cross-workspace.js";
 /** Parse an explicit bounded regular manifest without discovering workspaces, git, extensions or credentials. */
 async function readManifest(file) {
@@ -50,13 +51,14 @@ export function registerCrossWorkspace(api) {
         examples: ["pm pm-graph project projection.json --limit 100 --json"],
         failure_hints: ["Grant consent only to intended scopes; recover omitted rows with --offset; see boundary remedies for incomplete sources."],
         run: async (context) => {
-            const args = context.args ?? [];
-            if (args.includes("--help") || args.includes("-h"))
+            const given = context.args ?? [];
+            if (given.includes("--help") || given.includes("-h"))
                 return {
                     rows: [], boundaries: [], usage: "pm pm-graph project <manifest.json> [--limit 100] [--offset 0] [--json]",
                     manifest: { scopes: [{ key: "public", pmRoot: "tracker/.agents/pm" }], consent: ["public"], evidence: [] },
                     semantics: "Paths are relative to the manifest. Explicit local consent plus OS/SDK read permissions; hosted callers must bind their current authorization via projectWorkspaces. No traversal of denied scopes. Item nodes and local relationships only; cross-workspace SUPPORTS/EVIDENCE_FOR requires per-edge consent. Read sequentially, not a global atomic snapshot.",
                 };
+            const args = separateOptionValues(given);
             let manifest;
             let limit = 100;
             let offset = 0;

@@ -31,7 +31,7 @@ const SURFACES: Readonly<Record<string, CommandSurface>> = {
     examples: ["pm pm-graph sync", "pm pm-graph sync --full --json"],
   },
   "pm-graph analyze": { options: { ...NEIGHBORHOOD, ...FILTER, ...CLOSED }, examples: ["pm pm-graph analyze --root pm-ab12 --depth 2 --json"] },
-  "pm-graph cycles": { options: { ...NEIGHBORHOOD, ...FILTER, ...CLOSED, ...DIAGRAM }, examples: ["pm pm-graph cycles --format mermaid"] },
+  "pm-graph cycles": { options: { ...NEIGHBORHOOD, ...FILTER, ...CLOSED, "--format <text|mermaid|graphml|dot>": "Print the cycles as a diagram instead of the list; found cycles still end with exit code 1 (default: text)" }, examples: ["pm pm-graph cycles --format mermaid"] },
   "pm-graph path": {
     arguments: [{ name: "from", required: true, description: "Item id where the path starts" }, { name: "to", required: true, description: "Item id where the path ends" }],
     options: { ...NEIGHBORHOOD, ...FILTER, ...CLOSED },
@@ -96,6 +96,11 @@ export function optionHelp(name: string): Record<string, string> {
   return { ...SURFACES[name]?.options, "--json": "Output as JSON" };
 }
 
+/** Split `--name=value` into two arguments for a command that reads the value after its option. */
+export function separateOptionValues(args: readonly string[]): string[] {
+  return args.flatMap((arg) => /^--[a-z-]+=/.test(arg) ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)] : [arg]);
+}
+
 /** The options that pm parsed, as the arguments that the command reads. */
 function optionArguments(options: CommandSurface["options"], parsed: Record<string, unknown>): string[] {
   return Object.keys(options).flatMap((option) => {
@@ -103,10 +108,8 @@ function optionArguments(options: CommandSurface["options"], parsed: Record<stri
     const value = parsed[long.slice(2).replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())];
     if (value === undefined || value === false) return [];
     if (placeholder === undefined) return [long];
-    // A text such as `-graph.dot` or `--help` stays behind its option, or the command would take it for one. Numbers and ids
-    // go separately: the commands refuse one with a dash and say what they expect.
-    const inline = placeholder !== "n" && placeholder !== "ids";
-    return [value].flat().map(String).flatMap((entry) => inline && entry.startsWith("-") ? [`${long}=${entry}`] : [long, entry]);
+    // A value such as `-graph.dot`, `-1` or `--help` stays behind its option, or the command would take it for one.
+    return [value].flat().map(String).flatMap((entry) => entry.startsWith("-") ? [`${long}=${entry}`] : [long, entry]);
   });
 }
 

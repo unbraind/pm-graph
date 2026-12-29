@@ -1,5 +1,6 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import path from "node:path";
+import { separateOptionValues } from "./command-options.ts";
 import { compareGraphSnapshots, snapshotImpactRefusal } from "./snapshot-impact.ts";
 import type { SnapshotImpactOptions, SnapshotImpactRefusal } from "./snapshot-impact.ts";
 import type { BlockerCutOptions } from "./blocker-cuts.ts";
@@ -45,11 +46,12 @@ export function registerSnapshotImpact(api: ExtensionApi): void {
     examples: ["pm pm-graph snapshot-impact before.json after.json goal-id --limit 16 --json"],
     failure_hints: ["Use complete SDK projections; recover omitted changes with --offset; increase cut budgets only within hard caps."],
     run: async (context) => {
-      const args = context.args ?? [];
-      if (args.includes("--help") || args.includes("-h")) return {
+      const given = context.args ?? [];
+      if (given.includes("--help") || given.includes("-h")) return {
         changes: [], usage: "pm pm-graph snapshot-impact <before.json> <after.json> <goal> [--limit 32] [--offset 0] [--max-work 2000000] [--cut-max-states 20000] [--cut-max-work 2000000] [--cut-max-cuts 32] [--cut-max-size 8] [--resolved-statuses closed,canceled] [--unresolved-statuses open,in_progress,blocked] [--json]",
         semantics: "Gating reachability in both directions; exhaustive minimal active blocker frontiers; SUPPORTS/EVIDENCE_FOR links into the goal or prerequisites. No snapshot storage or external content verification. Omitted rows are counted and recoverable; incomplete cut searches refuse comparison.",
       };
+      const args = separateOptionValues(given);
       const options: SnapshotImpactOptions = {};
       const cutOptions: BlockerCutOptions = {};
       const positions: string[] = [];
