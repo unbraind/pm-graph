@@ -294,7 +294,7 @@ test("export shaping: invalid --edges and --output without --format are USAGE er
 
     const bareFilter = pm(ws, ["pm-graph", "export", "--json", "--filter"]);
     assert.notEqual(bareFilter.status, 0, "valueless --filter exits non-zero");
-    assert.match(bareFilter.stdout + bareFilter.stderr, /--filter requires a value/, "bare --filter is rejected, not silently dropped");
+    assert.match(bareFilter.stdout + bareFilter.stderr, /option '--filter <type=\.\.\.\|status=\.\.\.>' argument missing/, "bare --filter is rejected, not silently dropped");
 
     // --include-closed alone is a no-op modifier, NOT a shaping trigger: the
     // full legacy graph (closed included) comes back unchanged.

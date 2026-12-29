@@ -414,7 +414,7 @@ export declare function createNeo4jProjectionSink(): ProjectionSink;
  * Register every pm-graph command, exporter, and service override with the
  * pm CLI host. Called once at extension load time.
  */
-export declare function activate(api: ExtensionApi): void;
+export declare function activate(host: ExtensionApi): void;
 declare const _default: {
     activate: typeof activate;
 };

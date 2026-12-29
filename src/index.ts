@@ -42,6 +42,7 @@ import {
 import type { ExtensionCommandReadOutput } from "@unbrained/pm-cli/sdk/authoring";
 import { runGraph, type GraphCommandOptions } from "@unbrained/pm-cli/sdk/graph";
 import { registerBlockerCuts } from "./blocker-cuts-command.ts";
+import { optionHelp, withCommandOptions } from "./command-options.ts";
 import { trackerTypes, withPackageTypes } from "./package-types.ts";
 export { minimalBlockerCuts } from "./blocker-cuts.ts";
 export type { BlockerCut, BlockerCutOptions, BlockerCutReceipt, BlockerCutRefusalCode, BlockerCutResult } from "./blocker-cuts.ts";
@@ -2856,7 +2857,8 @@ async function loadShapedAnalytics(context: CommandContext): Promise<{
  * Register every pm-graph command, exporter, and service override with the
  * pm CLI host. Called once at extension load time.
  */
-export function activate(api: ExtensionApi): void {
+export function activate(host: ExtensionApi): void {
+  const api = withCommandOptions(host);
   registerCrossWorkspace(api);
   registerEventProjection(api, resolvePmRootForContext, createNeo4jProjectionSink());
   registerSnapshotImpact(api);
@@ -2933,16 +2935,7 @@ export function activate(api: ExtensionApi): void {
             "pm pm-graph export [--format <cypher|mermaid|dot|json|graphml|plantuml>] [--output <file>] [--edges <deps|tags|all>] [--root <id> [--depth <n>]] [--filter key=value[,value]] [--include-closed] [--json]",
           description:
             "Export the current workspace as a dependency and knowledge graph. Does not require Neo4j. By default emits the graph object (TOON, or JSON with --json). With --format, renders the graph into the given offline format on stdout (valid JSON for --format json). Shaping flags (--edges/--root/--depth/--filter/--include-closed) restrict the exported graph; when any shaping flag is given, closed/canceled items are excluded unless --include-closed is set.",
-          flags: {
-            "--format <fmt>": "Render the graph as cypher | mermaid | dot | json | graphml | plantuml on stdout (default: the graph object)",
-            "--output <file>": "Write the rendered format to this file instead of stdout (requires --format)",
-            "--edges <deps|tags|all>": "Keep only dependency/structural edges (deps), only tag edges (tags), or everything (all, default)",
-            "--root <id>": "Restrict the graph to the undirected neighborhood around this node",
-            "--depth <n>": "Max hops from --root (non-negative integer; requires --root)",
-            "--filter <key=value[,value]>": "Keep only PmItem nodes matching type=/status= terms (repeatable; same-key values OR, distinct keys AND)",
-            "--include-closed": "Keep closed/canceled items when shaping (they are dropped by default once any shaping flag is used)",
-            "--json": "Output as JSON",
-          },
+          flags: optionHelp("pm-graph export"),
           output: {
             graph: "Object containing nodes[], relationships[], projectKey, workspace, generatedAt (default, no --format)",
             "--format": "Raw rendered format written to stdout (or to --output file)",
@@ -3128,10 +3121,7 @@ export function activate(api: ExtensionApi): void {
         return {
           usage: "pm pm-graph sync [--full] [--json]",
           description: "Sync the current workspace graph into Neo4j. Requires NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD.",
-          flags: {
-            "--full": "Replace owned project nodes in one transaction; foreign nodes or relationships refuse the whole sync",
-            "--json": "Output as JSON",
-          },
+          flags: optionHelp("pm-graph sync"),
           output: {
             syncedNodes: "Number of nodes upserted",
             syncedRelationships: "Number of relationships upserted",
@@ -3438,13 +3428,7 @@ export function activate(api: ExtensionApi): void {
           usage: "pm pm-graph analyze [--root <id>] [--depth <n>] [--filter type=...|status=...] [--include-closed] [--json]",
           description:
             "Build the workspace dependency graph offline (no Neo4j) and report its health: dependency cycle count, orphan/root/leaf items, longest dependency chain, top degree-centrality items, connected-component count, and blocked-item count. Operates on STRUCTURAL edges (BLOCKED_BY + CHILD_OF + dependency edges) only.",
-          flags: {
-            "--root <id>": "Restrict to the neighborhood of an item id",
-            "--depth <n>": "Max hop distance from --root (non-negative integer)",
-            "--filter type=...|status=...": "Keep only PmItem nodes matching the given type/status (comma-list or repeat of same key = OR; different keys = AND)",
-            "--include-closed": "Include closed/canceled items (excluded by default)",
-            "--json": "Output as JSON",
-          },
+          flags: optionHelp("pm-graph analyze"),
           output: {
             itemCount: "Number of item nodes analyzed",
             structuralEdgeCount: "Number of structural edges analyzed",
@@ -3483,14 +3467,7 @@ export function activate(api: ExtensionApi): void {
           usage: "pm pm-graph cycles [--root <id>] [--depth <n>] [--filter type=...|status=...] [--include-closed] [--json] [--format <text|mermaid|graphml|dot>]",
           description:
             "Detect dependency cycles among the relations that define an order of work (such as blocked_by and blocks; not parent, related, facet or tag edges). Prints each cycle as an id path. Exits with code 1 when any cycle exists (so it can gate CI); exits 0 when there are none. With --format mermaid|graphml|dot, prints the cycle-participating subgraph (union of cycle nodes + their edges) as a diagram before exiting 1, for embedding in docs.",
-          flags: {
-            "--root <id>": "Restrict to the neighborhood of an item id",
-            "--depth <n>": "Max hop distance from --root",
-            "--filter type=...|status=...": "Keep only PmItem nodes matching the given type/status (comma-list or repeat of same key = OR; different keys = AND)",
-            "--include-closed": "Include closed/canceled items",
-            "--json": "Output as JSON",
-            "--format <text|mermaid|graphml|dot>": "Output the cycle subgraph as a diagram (default text)",
-          },
+          flags: optionHelp("pm-graph cycles"),
           output: {
             cycleCount: "Number of distinct cycles",
             cycles: "Array of cycles, each an ordered id path (first === last)",
@@ -3529,11 +3506,7 @@ export function activate(api: ExtensionApi): void {
           usage: "pm pm-graph path <from> <to> [--filter type=...|status=...] [--include-closed] [--json]",
           description:
             "Compute the shortest directed dependency path from <from> to <to> via BFS over STRUCTURAL edges. Item ids resolve by exact match, case-insensitive match, then unique prefix.",
-          flags: {
-            "--filter type=...|status=...": "Keep only PmItem nodes matching the given type/status (comma-list or repeat of same key = OR; different keys = AND)",
-            "--include-closed": "Include closed/canceled items",
-            "--json": "Output as JSON",
-          },
+          flags: optionHelp("pm-graph path"),
           example: "pm pm-graph path pm-ep18 pm-hd71 --json",
           output: {
             from: "Source item id",
@@ -3582,14 +3555,7 @@ export function activate(api: ExtensionApi): void {
           usage: "pm pm-graph critical-path [--root <id>] [--depth <n>] [--filter type=...|status=...] [--include-closed] [--json] [--format <text|mermaid|graphml|dot>]",
           description:
             "Compute the longest chain of blocking dependencies through the workspace — the critical path. Reports the ordered id list and its length. Cycle-safe. With --format mermaid|graphml|dot, prints the critical-path chain as a diagram subgraph (chain nodes + connecting edges) for embedding in docs.",
-          flags: {
-            "--root <id>": "Restrict to the neighborhood of an item id",
-            "--depth <n>": "Max hop distance from --root",
-            "--filter type=...|status=...": "Keep only PmItem nodes matching the given type/status (comma-list or repeat of same key = OR; different keys = AND)",
-            "--include-closed": "Include closed/canceled items",
-            "--json": "Output as JSON",
-            "--format <text|mermaid|graphml|dot>": "Output the critical-path subgraph as a diagram (default text)",
-          },
+          flags: optionHelp("pm-graph critical-path"),
           output: {
             length: "Number of items on the critical path",
             path: "Ordered id list of the critical path",
@@ -3620,13 +3586,7 @@ export function activate(api: ExtensionApi): void {
           usage: "pm pm-graph topo-sort [--root <id>] [--depth <n>] [--filter type=...|status=...] [--include-closed] [--json]",
           description:
             "Emit a valid topological execution order of items over the relations that define an order of work (such as blocked_by and blocks), so each item is listed only after the items it depends on. Uses Kahn's algorithm. Ties are broken by ascending id for deterministic output. Reports the resolvable prefix and the cycle members, and EXITS WITH CODE 1 when a dependency cycle prevents a complete ordering (CI-usable).",
-          flags: {
-            "--root <id>": "Restrict to the neighborhood of an item id",
-            "--depth <n>": "Max hop distance from --root",
-            "--filter type=...|status=...": "Keep only PmItem nodes matching the given type/status (comma-list or repeat of same key = OR; different keys = AND)",
-            "--include-closed": "Include closed/canceled items",
-            "--json": "Output as JSON",
-          },
+          flags: optionHelp("pm-graph topo-sort"),
           output: {
             order: "Ordered item ids (dependencies before dependents); complete when acyclic",
             count: "Number of items placed in the order",
@@ -3665,17 +3625,7 @@ export function activate(api: ExtensionApi): void {
             "pm pm-graph impact <id> [--direction <downstream|upstream|both>] [--depth <n>] [--limit <n>] [--filter type=...|status=...] [--include-closed] [--json] [--format <text|json|mermaid|graphml|dot>]",
           description:
             "Compute the impact set of an item over STRUCTURAL edges. By default lists every item that transitively depends on it (downstream dependents — the items that would break if <id> changes). Delegates in-process to the canonical `pm graph impact` engine, so custom relationship kinds and ordering classification are honoured, and returns rich per-row distance/path data plus traversal cost. `--include-closed` instead uses the structural reverse-reachable path (downstream only), since the canonical engine traverses active items only. Item ids resolve by exact match, case-insensitive match, then unique prefix.",
-          flags: {
-            "--direction <downstream|upstream|both>":
-              "Logical impact direction. downstream (default) = dependents that break if <id> changes; upstream = prerequisites/blockers of <id>; both = union. NOTE: upstream/both are served only by the canonical engine, so they cannot be combined with --include-closed (which forces the structural path) and raise a clear error if you try.",
-            "--depth <n>": "Maximum traversal depth (non-negative integer; forwarded as --max-depth to the canonical engine)",
-            "--limit <n>": "Cap the number of returned impact rows (non-negative integer; forwarded as --limit to the canonical engine)",
-            "--filter type=...|status=...": "Keep only PmItem nodes matching the given type/status (comma-list or repeat of same key = OR; different keys = AND). Applied on both engines (post-filtered on the canonical path).",
-            "--include-closed": "Include closed/canceled items in the impact set. Runs on the structural fallback path (the canonical engine traverses active items only), so it is supported only with --direction downstream.",
-            "--json": "Output as JSON",
-            "--format <text|json|mermaid|graphml|dot>":
-              "Render the impact subgraph (root + affected nodes + the edges along the returned paths) as a diagram. text/json (default) return the result object; mermaid/graphml/dot print the diagram on stdout.",
-          },
+          flags: optionHelp("pm-graph impact"),
           example:
             "pm pm-graph impact pm-ep18 --json\npm pm-graph impact pm-ep18 --direction upstream --depth 2\npm pm-graph impact pm-ep18 --format mermaid",
           output: {
@@ -3805,11 +3755,7 @@ export function activate(api: ExtensionApi): void {
           usage: "pm pm-graph explain <id> [--filter type=...|status=...] [--include-closed] [--json]",
           description:
             "Build an offline item-centric dependency report for one id over STRUCTURAL edges. Item ids resolve by exact match, case-insensitive match, then unique prefix.",
-          flags: {
-            "--filter type=...|status=...": "Keep only PmItem nodes matching the given type/status (comma-list or repeat of same key = OR; different keys = AND)",
-            "--include-closed": "Include closed/canceled items",
-            "--json": "Output as JSON",
-          },
+          flags: optionHelp("pm-graph explain"),
           output: {
             item: "Core item fields (id/title/type/status/priority/assignee/sprint/release/deadline)",
             blockers: "Immediate blockers/dependencies with relation types",
