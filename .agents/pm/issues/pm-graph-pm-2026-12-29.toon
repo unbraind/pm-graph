@@ -1,0 +1,28 @@
+id: pm-graph-pm-2026-12-29
+title: Work with pm 2026.12.29
+description: "With pm 2026.12.29 one test of the package fails: it expects the item id before the options in the command that pm suggests after a missing option. The weekly update would stop there. The issue sync uses pm-github 2026.12.25. With that pin the sync of pm-jev broke off on 2026-12-29 (pm 2026.12.25, 'Extension mutation guard pm-github-closure-fence failed before import'), and it works with 2026.12.29."
+type: Issue
+status: closed
+priority: 2
+tags: []
+created_at: "2026-12-29T14:40:45.334Z"
+updated_at: "2026-12-29T15:02:17.037Z"
+closed_at: "2026-12-29T14:40:53.477Z"
+completed_at: "2026-12-29T14:40:53.477Z"
+author: claude-orchestrator
+estimated_minutes: 25
+acceptance_criteria: The tests pass with pm 2026.12.29 and the sync uses a pm-github that works with it
+repro_steps: npm i -D @unbrained/pm-cli@2026.12.29; node --test test/contraction-command.test.ts
+resolution: "The test asks for the parts of the suggested command in any order. pm, pm-ops, pm-changelog and the pin of the pm-github workflows are 2026.12.29."
+expected_result: The test passes
+actual_result: "All tests ran with 2026.12.29; only this one and the two of the merge driver failed before, and they pass now."
+files[4]{path,scope}:
+  .github/workflows/pm-github-sync.yml,project
+  package.json,project
+  test/contraction-command.test.ts,project
+  test/prepare-merge-driver.test.ts,project
+tests[2]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  npm run build && node --test test/contraction-command.test.ts,project,claude-orchestrator,"2026-12-29T14:40:51.458Z",local_mutation,fix/pm-2026-12-29
+  npm run build && node --test test/prepare-merge-driver.test.ts,project,claude-orchestrator,"2026-12-29T14:40:52.471Z",local_mutation,fix/pm-2026-12-29
+close_reason: "Work with pm 2026.12.29: repaired"
+body: ""

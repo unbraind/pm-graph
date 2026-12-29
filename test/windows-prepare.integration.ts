@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 
 import { runPrepareMergeDriver } from "pm-ops/merge-driver";
@@ -24,7 +24,8 @@ test("Windows dispatch survives spaces and literal percent-delimited path segmen
   writeFileSync(join(directory, "pm.cmd"), '@echo off\r\n> "%PM_GRAPH_TEST_MARKER%" echo %*\r\n');
   t.after(() => rmSync(directory, { recursive: true, force: true }));
 
-  const environment = { ...process.env, PATH: directory, PM_GRAPH_TEST_MARKER: marker };
+  // Without git on the PATH, pm-ops 2026.12.27 and newer skip the installation.
+  const environment = { ...process.env, PATH: `${directory}${delimiter}${process.env.PATH ?? ""}`, PM_GRAPH_TEST_MARKER: marker };
   assert.strictEqual(runPrepareMergeDriver(environment, "win32"), 0);
   assert.strictEqual(readFileSync(marker, "utf8").trim(), "merge install");
 });
