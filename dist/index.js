@@ -21,7 +21,7 @@ import { runGraph } from "@unbrained/pm-cli/sdk/graph";
 import { registerBlockerCuts } from "./blocker-cuts-command.js";
 import { trackerTypes, withPackageTypes } from "./package-types.js";
 export { minimalBlockerCuts } from "./blocker-cuts.js";
-const EXTENSION_VERSION = "2026.12.28";
+const EXTENSION_VERSION = "2026.12.29";
 // ---------------------------------------------------------------------------
 // Error contract
 // ---------------------------------------------------------------------------
