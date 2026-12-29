@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Graph commands leave out items whose type another pm package registered ([pm-graph-package-types](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-package-types.toon))
+
 ### Other
 
 - Adopt pm-cli 2026.11.23 host-aligned SDK behaviour ([pm-graph-sdk-1122](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/chores/pm-graph-sdk-1122.toon)) (recorded late, declared release v2026.11.26)

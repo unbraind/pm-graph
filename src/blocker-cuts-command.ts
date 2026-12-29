@@ -1,6 +1,7 @@
-import { defineCommand, defineFlag, listAllComplete, readSettings, resolveRuntimeStatusRegistry } from "@unbrained/pm-cli/sdk";
+import { defineCommand, defineFlag, readSettings, resolveRuntimeStatusRegistry } from "@unbrained/pm-cli/sdk";
 import type { PmCompleteListCertificate } from "@unbrained/pm-cli/sdk";
 import { minimalBlockerCuts } from "./blocker-cuts.ts";
+import { readCompleteItems } from "./package-types.ts";
 import type { BlockerCutOptions, BlockerCutReceipt, BlockerCutRefusalCode } from "./blocker-cuts.ts";
 import type { CommandContext, ExtensionApi, Graph } from "./index.ts";
 
@@ -23,11 +24,11 @@ function commandRefusal(code: BlockerCutCommandRefusal["code"], remedy: string, 
     exit_code: code === "UNKNOWN_GOAL" ? 3 : 2, receipt, source };
 }
 
-/** Register the offline command; source reads are strict, complete, and extension-free. */
+/** Register the offline command; source reads are strict and complete, and keep installed item types without loading other packages. */
 export function registerBlockerCuts(
   api: ExtensionApi,
   resolveRoot: (context: CommandContext) => string,
-  project: (items: Awaited<ReturnType<typeof listAllComplete>>["items"], root: string) => Graph,
+  project: (items: Awaited<ReturnType<typeof readCompleteItems>>["items"], root: string) => Graph,
 ): void {
   api.registerCommand(defineCommand({
     name: "pm-graph blocker-cuts",
@@ -55,11 +56,11 @@ export function registerBlockerCuts(
       }
       if (positionals.length !== 1) return commandRefusal("INVALID_OPTIONS", "Use pm pm-graph blocker-cuts <exact-goal-id>; see --help for budgets.");
       let source: PmCompleteListCertificate;
-      let snapshot: Awaited<ReturnType<typeof listAllComplete>>;
+      let snapshot: Awaited<ReturnType<typeof readCompleteItems>>;
       let root: string;
       try {
         root = resolveRoot(context);
-        snapshot = await listAllComplete({}, { pmRoot: root, noExtensions: true });
+        snapshot = await readCompleteItems(root);
         source = snapshot.complete_list;
         const registry = resolveRuntimeStatusRegistry((await readSettings(root)).schema);
         options.resolvedStatuses = [...registry.terminal_statuses];

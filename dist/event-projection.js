@@ -4,6 +4,7 @@ import { constants } from "node:fs";
 import { open, mkdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { graphFromItems } from "./index.js";
+import { readCompleteItems, trackerTypes, withPackageTypes } from "./package-types.js";
 /** Lazy supported package-export resolution, independent of executable paths and symlinks. */
 const requireSdk = createRequire(import.meta.url);
 /** Acquire the supported SDK only when projection storage is used. */
@@ -251,12 +252,33 @@ function eventGeneration(previous, rebuild) {
         return { versions: {} };
     return { cursor: previous.cursor, anchor: previous.anchor, versions: { ...previous.versions } };
 }
-/** Use the SDK's exact item reader, including configured schemas, without child/corpus scans. */
+/** Use the SDK's exact item reader, including configured schemas and installed item types, without child scans or other packages. */
 async function item(pmRoot, id) {
-    const settings = await sdk().readSettings(pmRoot);
-    const registry = sdk().resolveItemTypeRegistry(settings);
-    const located = await sdk().locateItem(pmRoot, id, undefined, settings.item_format, registry.type_to_folder);
-    return located ? (await sdk().readLocatedItem(located, { schema: settings.schema })).document.metadata : null;
+    return withPackageTypes(pmRoot, async () => {
+        const settings = await sdk().readSettings(pmRoot);
+        const registry = trackerTypes(settings);
+        const located = await sdk().locateItem(pmRoot, id, undefined, settings.item_format, registry.type_to_folder);
+        return located ? (await sdk().readLocatedItem(located, { schema: settings.schema })).document.metadata : null;
+    });
+}
+/**
+ * Find the items that an earlier version of this package left out, because their
+ * type comes from another package. The checkpoint knows their history, but not
+ * their content. A deleted item looks the same there and is not found. Without
+ * such a package nothing can be left out, and nothing is looked up.
+ */
+async function itemsLeftOut(pmRoot, checkpoint, changed) {
+    const found = new Map();
+    if (!sdk().getActiveExtensionRegistrations()?.item_types.length)
+        return found;
+    const projected = new Set(checkpoint.contributions.map((c) => c.id));
+    const missing = Object.keys(checkpoint.versions).filter((id) => id !== "_workspace" && !projected.has(id) && !changed.has(id));
+    for (const id of missing) {
+        const current = await item(pmRoot, id);
+        if (current)
+            found.set(id, current);
+    }
+    return found;
 }
 /** Project a single authoritative SDK item using the package's existing producer. */
 function contribution(value) {
@@ -362,7 +384,10 @@ export async function refreshEventProjection(options) {
         const versions = Object.fromEntries(versionMap);
         if (!rebuild && changed.has("_workspace"))
             return eventProjectionRefusal("CURSOR_GAP");
-        if (!rebuild && batch.rows.length === 0) {
+        const added = rebuild ? new Map() : await itemsLeftOut(pmRoot, checkpoint, changed);
+        for (const id of added.keys())
+            changed.add(id);
+        if (!rebuild && changed.size === 0) {
             applyingSink = true;
             if (options.sink && await options.sink.apply({ expected: checkpoint.revision, revision: checkpoint.revision, projectKey: source, sourceHead: sourceHead(checkpoint), nodes: [], edges: [], removeNodes: [], removeEdges: [] }) === "conflict")
                 return eventProjectionRefusal("SINK_CONFLICT");
@@ -371,7 +396,7 @@ export async function refreshEventProjection(options) {
         let contributions;
         let itemReads = 0;
         if (rebuild) {
-            const snapshot = sdk().certifyCompleteListResult(await sdk().listAllComplete({}, { pmRoot, noExtensions: true }));
+            const snapshot = sdk().certifyCompleteListResult(await readCompleteItems(pmRoot));
             if (snapshot.items.length > MAX)
                 return eventProjectionRefusal("LIMIT");
             contributions = snapshot.items.map(contribution);
@@ -380,7 +405,7 @@ export async function refreshEventProjection(options) {
         else {
             const byId = new Map(checkpoint.contributions.map((c) => [c.id, c]));
             for (const id of changed) {
-                const current = await item(pmRoot, id);
+                const current = added.get(id) ?? await item(pmRoot, id);
                 itemReads++;
                 if (current)
                     byId.set(id, contribution(current));

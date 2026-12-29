@@ -1,11 +1,12 @@
-import { defineCommand, defineFlag, listAllComplete, readSettings, resolveRuntimeStatusRegistry } from "@unbrained/pm-cli/sdk";
+import { defineCommand, defineFlag, readSettings, resolveRuntimeStatusRegistry } from "@unbrained/pm-cli/sdk";
 import { minimalBlockerCuts } from "./blocker-cuts.js";
+import { readCompleteItems } from "./package-types.js";
 /** Preserve refusal evidence in CLI JSON/TOON instead of losing it in error formatting. */
 function commandRefusal(code, remedy, receipt, source) {
     return { ok: false, code, remediation: remedy, refusal: { code, remedy }, cuts: [],
         exit_code: code === "UNKNOWN_GOAL" ? 3 : 2, receipt, source };
 }
-/** Register the offline command; source reads are strict, complete, and extension-free. */
+/** Register the offline command; source reads are strict and complete, and keep installed item types without loading other packages. */
 export function registerBlockerCuts(api, resolveRoot, project) {
     api.registerCommand(defineCommand({
         name: "pm-graph blocker-cuts",
@@ -39,7 +40,7 @@ export function registerBlockerCuts(api, resolveRoot, project) {
             let root;
             try {
                 root = resolveRoot(context);
-                snapshot = await listAllComplete({}, { pmRoot: root, noExtensions: true });
+                snapshot = await readCompleteItems(root);
                 source = snapshot.complete_list;
                 const registry = resolveRuntimeStatusRegistry((await readSettings(root)).schema);
                 options.resolvedStatuses = [...registry.terminal_statuses];
