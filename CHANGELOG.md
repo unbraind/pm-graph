@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Work with pm 2026.12.29 ([pm-graph-pm-2026-12-29](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-pm-2026-12-29.toon))
 - Finished work in a status of the project's own counts as open ([pm-graph-own-finished-status](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-own-finished-status.toon))
 - The help of twelve graph commands names no option ([pm-graph-command-options](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-command-options.toon))
 
