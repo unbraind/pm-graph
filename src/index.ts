@@ -38,6 +38,7 @@ import {
   type ImportExportContext,
   type ItemMetadata,
   resolveWorkspaceRelationshipKindRegistry,
+  resolveRuntimeStatusRegistry,
 } from "@unbrained/pm-cli/sdk";
 import type { ExtensionCommandReadOutput } from "@unbrained/pm-cli/sdk/authoring";
 import { runGraph, type GraphCommandOptions } from "@unbrained/pm-cli/sdk/graph";
@@ -931,6 +932,12 @@ async function loadGraphForContext(context: CommandContext): Promise<Graph> {
   return await loadGraphFromPath(pmRoot);
 }
 
+/** Load the graph of a project for {@link shapeGraph}, with the statuses that end an item there, its own ones included. */
+async function loadShapeable(pmRoot: string): Promise<{ graph: Graph; finished: ReadonlySet<string> }> {
+  const graph = await loadGraphFromPath(pmRoot);
+  return { graph, finished: resolveRuntimeStatusRegistry((await readSettings(pmRoot)).schema).terminal_statuses };
+}
+
 // ---------------------------------------------------------------------------
 // Analytics command flag parsing
 // ---------------------------------------------------------------------------
@@ -1063,13 +1070,14 @@ export function parseAnalyticsFlags(args: string[]): AnalyticsFlags {
  */
 async function shapedAnalyticsGraph(context: CommandContext, flags: AnalyticsFlags, depthNeedsRoot = true): Promise<Graph> {
   if (depthNeedsRoot && flags.depth !== undefined && !flags.root) throw commandError("--depth requires --root.", EXIT_CODE.USAGE);
-  const full = await loadGraphForContext(context);
+  const { graph: full, finished } = await loadShapeable(resolvePmRootForContext(context));
   const resolvedRoot = flags.root
     ? resolveItemIdOrThrow([...itemNodeIds(full)].sort(), flags.root, "--root node").resolved
     : undefined;
   // Restrict to structural edges so neighborhood shaping follows dependencies,
   // not facet/tag links. The analytics functions also re-filter defensively.
   return shapeGraph(full, {
+    finished,
     edges: "deps",
     includeClosed: flags.includeClosed,
     rootId: resolvedRoot,
@@ -1189,19 +1197,19 @@ function edgeAllowed(type: string, filter: EdgeFilter): boolean {
 /**
  * Restrict a graph to the connected neighborhood of `rootId` within `depth`
  * hops (treating relationships as undirected for reachability), and optionally
- * drop closed items. Returns a new graph with consistently pruned nodes and
+ * drop finished items. Returns a new graph with consistently pruned nodes and
  * relationships. When `rootId` is undefined, only the edge/closed filters
  * apply.
  */
 function shapeGraph(
   graph: Graph,
-  opts: { edges: EdgeFilter; includeClosed: boolean; rootId?: string; depth?: number; filter?: NodeFilter },
+  opts: { finished: ReadonlySet<string>; edges: EdgeFilter; includeClosed: boolean; rootId?: string; depth?: number; filter?: NodeFilter },
 ): Graph {
   // 1. Filter relationships by the --edges selector first.
   let relationships = graph.relationships.filter((r) => edgeAllowed(r.type, opts.edges));
 
   // 2. Optionally drop PmItem nodes that fail --filter type=.../status=... and/or
-  // closed/canceled items (facets/external nodes are kept). Both selectors feed
+  // finished items (facets/external nodes are kept). Both selectors feed
   // a single `dropped` set so their node/edge pruning happens in one pass.
   const dropped = new Set<string>();
   let nodes = graph.nodes;
@@ -1216,7 +1224,7 @@ function shapeGraph(
     for (const node of graph.nodes) {
       const status = node.properties.status;
       const isItem = node.labels.includes("PmItem");
-      if (isItem && typeof status === "string" && (status === "closed" || status === "canceled")) {
+      if (isItem && typeof status === "string" && opts.finished.has(status)) {
         dropped.add(node.id);
       }
     }
@@ -3001,12 +3009,12 @@ export function activate(host: ExtensionApi): void {
       }
 
       const buildGraph = async (): Promise<Graph> => {
-        const fullGraph = await loadGraphForContext(context);
+        const { graph: fullGraph, finished } = await loadShapeable(resolvePmRootForContext(context));
         if (!shapingRequested) return fullGraph;
         if (root && !fullGraph.nodes.some((n) => n.id === root)) {
           throw commandError(`--root node "${root}" was not found in the workspace graph.`, EXIT_CODE.NOT_FOUND);
         }
-        return shapeGraph(fullGraph, { edges, includeClosed, rootId: root, depth, filter });
+        return shapeGraph(fullGraph, { finished, edges, includeClosed, rootId: root, depth, filter });
       };
 
       // No --format: preserve the original behaviour (graph object rendered by
@@ -3776,7 +3784,9 @@ export function activate(host: ExtensionApi): void {
           EXIT_CODE.USAGE,
         );
       }
-      const graph = shapeGraph(await loadGraphForContext(context), {
+      const { graph: full, finished } = await loadShapeable(resolvePmRootForContext(context));
+      const graph = shapeGraph(full, {
+        finished,
         edges: "deps",
         includeClosed: flags.includeClosed,
         filter: flags.filter,
@@ -3843,7 +3853,7 @@ export function activate(host: ExtensionApi): void {
 
     // The export pipeline provides pm_root; fall back to the in-process SDK
     // reader over the workspace cwd if a host ever omits it.
-    const fullGraph = await (ctx.pm_root ? loadGraphFromPath(ctx.pm_root) : loadGraphForContext({}));
+    const { graph: fullGraph, finished } = await loadShapeable(ctx.pm_root ? ctx.pm_root : resolvePmRootForContext({}));
 
     if (root && !fullGraph.nodes.some((n) => n.id === root)) {
       throw commandError(`--root node "${root}" was not found in the workspace graph.`, EXIT_CODE.NOT_FOUND);
@@ -3857,7 +3867,7 @@ export function activate(host: ExtensionApi): void {
         : [];
     const filter = parseNodeFilter(filterTerms);
 
-    const graph = shapeGraph(fullGraph, { edges, includeClosed, rootId: root, depth, filter });
+    const graph = shapeGraph(fullGraph, { finished, edges, includeClosed, rootId: root, depth, filter });
     const output = renderExport(format, graph);
 
     const rawOutput = readExportOption(options, "output");
