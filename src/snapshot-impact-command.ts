@@ -51,7 +51,7 @@ export function registerSnapshotImpact(api: ExtensionApi): void {
         changes: [], usage: "pm pm-graph snapshot-impact <before.json> <after.json> <goal> [--limit 32] [--offset 0] [--max-work 2000000] [--cut-max-states 20000] [--cut-max-work 2000000] [--cut-max-cuts 32] [--cut-max-size 8] [--resolved-statuses closed,canceled] [--unresolved-statuses open,in_progress,blocked] [--json]",
         semantics: "Gating reachability in both directions; exhaustive minimal active blocker frontiers; SUPPORTS/EVIDENCE_FOR links into the goal or prerequisites. No snapshot storage or external content verification. Omitted rows are counted and recoverable; incomplete cut searches refuse comparison.",
       };
-      const args = separateOptionValues(given);
+      const args = separateOptionValues("pm-graph snapshot-impact", given);
       const options: SnapshotImpactOptions = {};
       const cutOptions: BlockerCutOptions = {};
       const positions: string[] = [];

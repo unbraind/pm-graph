@@ -96,9 +96,13 @@ export function optionHelp(name: string): Record<string, string> {
   return { ...SURFACES[name]?.options, "--json": "Output as JSON" };
 }
 
-/** Split `--name=value` into two arguments for a command that reads the value after its option. */
-export function separateOptionValues(args: readonly string[]): string[] {
-  return args.flatMap((arg) => /^--[a-z-]+=/.test(arg) ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)] : [arg]);
+/** Split `--name=value` into two arguments for a command that reads the value after its option. Only options with a value: `--rebuild=x` stays unknown. */
+export function separateOptionValues(name: string, args: readonly string[]): string[] {
+  const withValue = Object.keys(SURFACES[name]?.options ?? {}).map(splitOption).filter(({ placeholder }) => placeholder !== undefined).map(({ long }) => long);
+  return args.flatMap((arg) => {
+    const long = withValue.find((option) => arg.startsWith(`${option}=`));
+    return long === undefined ? [arg] : [long, arg.slice(long.length + 1)];
+  });
 }
 
 /** The options that pm parsed, as the arguments that the command reads. */

@@ -32,6 +32,14 @@ test("every option in the usage of a command is registered, and the other way ro
   assert.ok(checked > 10, `only ${checked} commands with a usage line`);
 });
 
+test("an option without a value takes none", async () => {
+  const commands = registered();
+  for (const [name, args] of [["refresh", ["p.json", "--rebuild=--json"]], ["project", ["--json=m.json"]], ["snapshot-impact", ["a.json", "b.json", "--json=goal"]]] as const) {
+    const context = { command: name, args: [...args] } as unknown as Parameters<RegisterCommand["run"]>[0];
+    assert.match(JSON.stringify(await commands.get(`pm-graph ${name}`)!.run(context)), /INVALID_(INPUT|OPTIONS|MANIFEST)|"ok":false/, name);
+  }
+});
+
 test("pm shows the options, passes them on and refuses an unknown one", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "graph-options-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

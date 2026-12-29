@@ -14,7 +14,7 @@ export function registerEventProjection(api, resolveRoot, neo4j) {
             const given = context.args ?? [];
             if (given.includes("--help") || given.includes("-h"))
                 return { work: [], usage: "pm pm-graph refresh <checkpoint.json> [--receipt] [--rebuild] [--neo4j] [--limit 100] [--offset 0] [--max-events 1000000] [--json]" };
-            const args = separateOptionValues(given);
+            const args = separateOptionValues("pm-graph refresh", given);
             let receiptOnly = false;
             let checkpoint;
             const options = {};

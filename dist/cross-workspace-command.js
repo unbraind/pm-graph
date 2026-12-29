@@ -58,7 +58,7 @@ export function registerCrossWorkspace(api) {
                     manifest: { scopes: [{ key: "public", pmRoot: "tracker/.agents/pm" }], consent: ["public"], evidence: [] },
                     semantics: "Paths are relative to the manifest. Explicit local consent plus OS/SDK read permissions; hosted callers must bind their current authorization via projectWorkspaces. No traversal of denied scopes. Item nodes and local relationships only; cross-workspace SUPPORTS/EVIDENCE_FOR requires per-edge consent. Read sequentially, not a global atomic snapshot.",
                 };
-            const args = separateOptionValues(given);
+            const args = separateOptionValues("pm-graph project", given);
             let manifest;
             let limit = 100;
             let offset = 0;
