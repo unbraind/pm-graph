@@ -60,7 +60,8 @@ test("real CLI JSON/TOON, membership, refusals and source certification work wit
   assert.equal(missing.status, 2);
   const refusal = JSON.parse(missing.stderr) as { code: string; recovery: { missing: string[]; suggested_retry: string } };
   assert.deepEqual([refusal.code, refusal.recovery.missing], ["missing_required_option", ["--edges"]]);
-  assert.match(refusal.recovery.suggested_retry, new RegExp(`pm-graph contract ${a} .*--edges`));
+  // The order of the arguments is up to pm: 2026.12.29 puts the options first.
+  for (const part of ["pm-graph contract ", ` ${a}`, " --edges "]) assert.ok(refusal.recovery.suggested_retry.includes(part), refusal.recovery.suggested_retry);
 });
 
 test("unreadable sources refuse without partial rows; option extremes share the SDK schema", async () => {
