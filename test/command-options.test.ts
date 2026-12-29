@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { PmClient } from "@unbrained/pm-cli/sdk";
+import { withCommandOptions } from "../src/command-options.ts";
 import { activate, type ExtensionApi, type RegisterCommand } from "../src/index.ts";
 import { installBuiltGraphExtension } from "./helpers.ts";
 
@@ -30,6 +31,18 @@ test("every option in the usage of a command is registered, and the other way ro
     checked++;
   }
   assert.ok(checked > 10, `only ${checked} commands with a usage line`);
+});
+
+test("the options that pm parsed reach the command as arguments", async () => {
+  let received: string[] = [];
+  let run: RegisterCommand["run"] | undefined;
+  const host = { registerCommand: (command: RegisterCommand) => { run = command.run; } } as unknown as ExtensionApi;
+  withCommandOptions(host).registerCommand({ name: "pm-graph export", description: "", run: async (context) => { received = context.args ?? []; return {}; } });
+  const options = { format: "dot", includeClosed: true, root: undefined, output: "-graph.dot", depth: -1, filter: ["type=Task", "status=open"] };
+  await run!({ command: "pm-graph export", args: ["--json"], options } as unknown as Parameters<RegisterCommand["run"]>[0]);
+  assert.deepEqual([...received].sort(), ["--depth=-1", "--filter", "--filter", "--format", "--include-closed", "--json", "--output=-graph.dot", "dot", "status=open", "type=Task"]);
+  await run!({ command: "pm-graph export", options: { includeClosed: false } } as unknown as Parameters<RegisterCommand["run"]>[0]);
+  assert.deepEqual(received, []);
 });
 
 test("an option without a value takes none", async () => {
