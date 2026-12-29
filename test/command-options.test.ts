@@ -1,7 +1,7 @@
 /** The options that a command reads are the options that pm shows and accepts. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -54,6 +54,10 @@ test("pm shows the options, passes them on and refuses an unknown one", async (t
   assert.doesNotMatch(mermaid, /Old idea/);
   const impact = JSON.parse(run("impact", soil, "--direction=downstream", "--limit", "1", "--json").stdout) as { impacted: string[] };
   assert.deepEqual(impact.impacted, [plant]);
+  assert.match(run("export", "--format=--help").stderr, /Unknown --format "--help"/, "a value with a dash is no option");
+  assert.equal(run("export", "--format", "dot", "--output=-graph.dot").status, 0);
+  assert.ok(existsSync(join(root, "-graph.dot")));
+  assert.deepEqual((JSON.parse(run("path", plant, soil, "--root", soil, "--depth", "1", "--json").stdout) as { found: boolean }).found, true);
   assert.match(run("analyze", "--depth", "abc").stderr, /Invalid --depth "abc"/, "the message of the command stays");
   const unknown = run("analyze", "--dept", "1");
   assert.equal(unknown.status, 2);

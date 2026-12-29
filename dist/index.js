@@ -3042,7 +3042,7 @@ export function activate(host) {
         run: async (context) => {
             if (hasHelpFlag(context)) {
                 return {
-                    usage: "pm pm-graph path <from> <to> [--filter type=...|status=...] [--include-closed] [--json]",
+                    usage: "pm pm-graph path <from> <to> [--root <id>] [--depth <n>] [--filter type=...|status=...] [--include-closed] [--json]",
                     description: "Compute the shortest directed dependency path from <from> to <to> via BFS over STRUCTURAL edges. Item ids resolve by exact match, case-insensitive match, then unique prefix.",
                     flags: optionHelp("pm-graph path"),
                     example: "pm pm-graph path pm-ep18 pm-hd71 --json",
@@ -3146,7 +3146,7 @@ export function activate(host) {
             if (hasHelpFlag(context)) {
                 return {
                     impacted: [],
-                    usage: "pm pm-graph impact <id> [--direction <downstream|upstream|both>] [--depth <n>] [--limit <n>] [--filter type=...|status=...] [--include-closed] [--json] [--format <text|json|mermaid|graphml|dot>]",
+                    usage: "pm pm-graph impact <id> [--direction <downstream|upstream|both>] [--root <id>] [--depth <n>] [--limit <n>] [--filter type=...|status=...] [--include-closed] [--json] [--format <text|json|mermaid|graphml|dot>]",
                     description: "Compute the impact set of an item over STRUCTURAL edges. By default lists every item that transitively depends on it (downstream dependents — the items that would break if <id> changes). Delegates in-process to the canonical `pm graph impact` engine, so custom relationship kinds and ordering classification are honoured, and returns rich per-row distance/path data plus traversal cost. `--include-closed` instead uses the structural reverse-reachable path (downstream only), since the canonical engine traverses active items only. Item ids resolve by exact match, case-insensitive match, then unique prefix.",
                     flags: optionHelp("pm-graph impact"),
                     example: "pm pm-graph impact pm-ep18 --json\npm pm-graph impact pm-ep18 --direction upstream --depth 2\npm pm-graph impact pm-ep18 --format mermaid",

@@ -27,7 +27,7 @@ const SURFACES = {
     "pm-graph cycles": { options: { ...NEIGHBORHOOD, ...FILTER, ...CLOSED, ...DIAGRAM }, examples: ["pm pm-graph cycles --format mermaid"] },
     "pm-graph path": {
         arguments: [{ name: "from", required: true, description: "Item id where the path starts" }, { name: "to", required: true, description: "Item id where the path ends" }],
-        options: { ...FILTER, ...CLOSED },
+        options: { ...NEIGHBORHOOD, ...FILTER, ...CLOSED },
         examples: ["pm pm-graph path pm-ab12 pm-cd34 --json"],
     },
     "pm-graph critical-path": { options: { ...NEIGHBORHOOD, ...FILTER, ...CLOSED, ...DIAGRAM }, examples: ["pm pm-graph critical-path --filter type=Epic"] },
@@ -36,8 +36,9 @@ const SURFACES = {
         arguments: [{ name: "id", required: true, description: "Item id whose change is examined" }],
         options: {
             "--direction <downstream|upstream|both>": "downstream (default): dependents that break if the item changes; upstream: its prerequisites and blockers; both: the union. upstream and both cannot be combined with --include-closed",
-            "--depth <n>": "Maximum traversal depth (non-negative integer)",
-            "--limit <n>": "Maximum number of returned impact rows (non-negative integer)",
+            "--root <id>": "Keep only items in the neighborhood of this item id",
+            "--depth <n>": "Maximum traversal depth (non-negative integer; not applied with --include-closed)",
+            "--limit <n>": "Maximum number of returned impact rows (non-negative integer; not applied with --include-closed)",
             ...FILTER,
             "--include-closed": "Include closed/canceled items in the impact set (only with --direction downstream)",
             "--format <text|json|mermaid|graphml|dot>": "Print the impact subgraph as a diagram; text and json (default) return the result object",
@@ -67,8 +68,8 @@ const SURFACES = {
             "--limit <n>": "Maximum number of returned changes (default: 32)",
             "--offset <n>": "Changes to skip (default: 0)",
             "--max-work <n>": "Work budget of the comparison (default: 2000000)",
-            "--cut-max-states <n>": "Search states per blocker cut (default: 20000)",
-            "--cut-max-work <n>": "Work budget per blocker cut (default: 2000000)",
+            "--cut-max-states <n>": "Search states for all blocker cuts of a snapshot together (default: 20000)",
+            "--cut-max-work <n>": "Work budget for all blocker cuts of a snapshot together (default: 2000000)",
             "--cut-max-cuts <n>": "Maximum number of blocker cuts (default: 32)",
             "--cut-max-size <n>": "Maximum number of blockers in one cut (default: 8)",
             "--resolved-statuses <ids>": "Comma-separated status ids that count as resolved",
@@ -92,7 +93,8 @@ function optionArguments(options, parsed) {
         const value = parsed[long.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())];
         if (value === undefined || value === false)
             return [];
-        return placeholder === undefined ? [long] : [value].flat().flatMap((entry) => [long, String(entry)]);
+        // A value such as `-graph.dot` or `--help` stays behind its option, or the command would take it for one.
+        return placeholder === undefined ? [long] : [value].flat().map(String).flatMap((entry) => entry.startsWith("-") ? [`${long}=${entry}`] : [long, entry]);
     });
 }
 /**
