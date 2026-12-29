@@ -1,0 +1,26 @@
+id: pm-graph-command-options
+title: The help of twelve graph commands names no option
+description: "export, sync, analyze, cycles, path, critical-path, topo-sort, impact, explain, project, refresh and snapshot-impact read their options from the raw arguments and register none. So --help and pm contracts do not show --format, --root, --filter and the others, and path, impact and explain do not show their arguments either. The commands describe each option, but only in a usage answer that pm never shows."
+type: Issue
+status: closed
+priority: 1
+tags: []
+created_at: "2026-12-29T06:01:58.895Z"
+updated_at: "2026-12-29T06:02:08.355Z"
+closed_at: "2026-12-29T06:02:07.267Z"
+completed_at: "2026-12-29T06:02:07.267Z"
+author: claude-orchestrator
+estimated_minutes: 120
+acceptance_criteria: The help shows every option and argument of these commands with an example; pm refuses an unknown option; wrong values keep the messages of the commands; the outputs stay the same; a test compares usage and registration
+repro_steps: pm pm-graph export --help
+resolution: "One table in src/command-options.ts holds arguments, options and examples. The registration and the usage answers read it. The parsed options are put back into the arguments, where the commands check them."
+expected_result: "The help names --format, --output, --edges, --root, --depth, --filter and --include-closed"
+actual_result: "The help shows all options. 17 calls with all kinds of options give the same output as main in a project with 300 items. A test compares usage and registration in both directions, and one runs a real pm process."
+files[3]{path,scope}:
+  src/command-options.ts,project
+  src/index.ts,project
+  test/command-options.test.ts,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  npm run build && node --test test/command-options.test.ts,project,claude-orchestrator,"2026-12-29T06:02:06.005Z",local_mutation,fix/register-options
+close_reason: "The help of twelve graph commands names no option: repaired"
+body: ""

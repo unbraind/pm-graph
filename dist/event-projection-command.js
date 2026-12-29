@@ -1,4 +1,5 @@
 import path from "node:path";
+import { separateOptionValues } from "./command-options.js";
 import { eventProjectionRefusal, refreshEventProjection, readEventProjectionReceipt } from "./event-projection.js";
 /** Register bounded JSON/TOON refresh receipts without embedding the full persisted graph. */
 export function registerEventProjection(api, resolveRoot, neo4j) {
@@ -10,9 +11,10 @@ export function registerEventProjection(api, resolveRoot, neo4j) {
         examples: ["pm pm-graph refresh projection.json --json", "pm pm-graph refresh projection.json --neo4j --rebuild"],
         failure_hints: ["CURSOR_GAP needs explicit --rebuild; preserve foreign files; see docs/event-projection-example.md."],
         run: async (context) => {
-            const args = context.args ?? [];
-            if (args.includes("--help") || args.includes("-h"))
+            const given = context.args ?? [];
+            if (given.includes("--help") || given.includes("-h"))
                 return { work: [], usage: "pm pm-graph refresh <checkpoint.json> [--receipt] [--rebuild] [--neo4j] [--limit 100] [--offset 0] [--max-events 1000000] [--json]" };
+            const args = separateOptionValues("pm-graph refresh", given);
             let receiptOnly = false;
             let checkpoint;
             const options = {};

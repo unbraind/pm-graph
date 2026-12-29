@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The help of twelve graph commands names no option ([pm-graph-command-options](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-command-options.toon))
+
 ## 2026.12.29 - 2026-12-29
 
 ### Fixed
