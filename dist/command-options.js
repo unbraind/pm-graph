@@ -24,7 +24,7 @@ const SURFACES = {
         examples: ["pm pm-graph sync", "pm pm-graph sync --full --json"],
     },
     "pm-graph analyze": { options: { ...NEIGHBORHOOD, ...FILTER, ...CLOSED }, examples: ["pm pm-graph analyze --root pm-ab12 --depth 2 --json"] },
-    "pm-graph cycles": { options: { ...NEIGHBORHOOD, ...FILTER, ...CLOSED, "--format <text|mermaid|graphml|dot>": "Print the cycles as a diagram instead of the list; found cycles still end with exit code 1 (default: text)" }, examples: ["pm pm-graph cycles --format mermaid"] },
+    "pm-graph cycles": { options: { ...NEIGHBORHOOD, ...FILTER, ...CLOSED, "--format <text|mermaid|graphml|dot>": "Print found cycles as a diagram before the message that lists them; they end with exit code 1 (default: text, the message only)" }, examples: ["pm pm-graph cycles --format mermaid"] },
     "pm-graph path": {
         arguments: [{ name: "from", required: true, description: "Item id where the path starts" }, { name: "to", required: true, description: "Item id where the path ends" }],
         options: { ...NEIGHBORHOOD, ...FILTER, ...CLOSED },
