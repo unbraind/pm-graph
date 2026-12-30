@@ -22,7 +22,7 @@ import { registerBlockerCuts } from "./blocker-cuts-command.js";
 import { optionHelp, withCommandOptions } from "./command-options.js";
 import { trackerTypes, withPackageTypes } from "./package-types.js";
 export { minimalBlockerCuts } from "./blocker-cuts.js";
-const EXTENSION_VERSION = "2026.12.29";
+const EXTENSION_VERSION = "2026.12.30";
 // ---------------------------------------------------------------------------
 // Error contract
 // ---------------------------------------------------------------------------
