@@ -742,6 +742,7 @@ describe("neo4j command success and friendly errors", { concurrency: 1, skip: !p
   test("status reads counts including Neo4j Integer and missing records", async () => {
     const ws = freshWorkspace();
     const original = setNeo4jEnv({ NEO4J_USER: "", NEO4J_USERNAME: "neo4j" });
+    process.env.NEO4J_USER = "";
     resetFakeNeo4j();
     try {
       pm(ws, ["init"]);

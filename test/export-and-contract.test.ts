@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -241,6 +241,28 @@ test("exporter adapter is registered as graph-export (core `pm graph` collision 
   const harness = await makeHarness();
   harness.assertExporter({ exporter: "graph-export" });
   assert.throws(() => harness.assertExporter({ exporter: "graph" }), /graph/);
+});
+
+test("graph-export writes the JSON graph to the positional file", { skip: !pmAvailable }, () => {
+  const ws = freshWorkspace("pmg-contract-");
+  try {
+    ensureExtension(ws);
+    const created = pm(ws, ["create", "Task", "Adapter export", "--json"]);
+    assert.equal(created.status, 0, created.stderr);
+    const { id } = JSON.parse(created.stdout) as { id: string };
+    const result = pm(ws, ["graph-export", "export", "adapter.json", "--json"]);
+    assert.equal(result.status, 0, result.stderr);
+    const file = path.join(ws, "adapter.json");
+    const exported = JSON.parse(readFileSync(file, "utf8")) as { graph: { nodes: { id: string }[] } };
+    assert.ok(exported.graph.nodes.some((node) => node.id === id));
+    const receipt = JSON.parse(result.stdout) as { file: string };
+    assert.equal(realpathSync(receipt.file), realpathSync(file));
+    const spaced = pm(ws, ["graph-export", "export", " adapter.json", "--json"]);
+    assert.equal(spaced.status, 0, spaced.stderr);
+    assert.deepEqual(readdirSync(ws).filter((name) => name.endsWith("adapter.json")).sort(), [" adapter.json", "adapter.json"], "a space belongs to the name");
+  } finally {
+    rmSync(ws, { recursive: true, force: true });
+  }
 });
 
 test("export shaping: --edges deps drops facet edges on the canonical command", { skip: !pmAvailable }, () => {

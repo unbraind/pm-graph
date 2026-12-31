@@ -208,6 +208,11 @@ function projectKeyForWorkspace(workspace: string): string {
   return path.basename(workspace);
 }
 
+/** Resolve the primary Neo4j username, falling back to the alias when it is unset or empty. */
+function neo4jUser(): string | undefined {
+  return process.env.NEO4J_USER || process.env.NEO4J_USERNAME;
+}
+
 /**
  * Whether all three Neo4j credentials are present in the environment.
  *
@@ -219,7 +224,7 @@ function projectKeyForWorkspace(workspace: string): string {
 function neo4jConfigured(): boolean {
   return Boolean(
     process.env.NEO4J_URI &&
-    (process.env.NEO4J_USER ?? process.env.NEO4J_USERNAME) &&
+    neo4jUser() &&
     process.env.NEO4J_PASSWORD,
   );
 }
@@ -234,7 +239,7 @@ function neo4jConfigured(): boolean {
 function neo4jMissingMessage(): string {
   const missing: string[] = [];
   if (!process.env.NEO4J_URI) missing.push("NEO4J_URI");
-  if (!process.env.NEO4J_USER && !process.env.NEO4J_USERNAME) missing.push("NEO4J_USER");
+  if (!neo4jUser()) missing.push("NEO4J_USER");
   if (!process.env.NEO4J_PASSWORD) missing.push("NEO4J_PASSWORD");
   return `Neo4j is not configured. Set ${missing.join(", ")} before using this command.`;
 }
@@ -384,7 +389,7 @@ function parseNeo4jMs(envVar: string): number | undefined {
  */
 async function createDriver(): Promise<Neo4jDriver> {
   const uri = process.env.NEO4J_URI!;
-  const user = process.env.NEO4J_USER ?? process.env.NEO4J_USERNAME!;
+  const user = neo4jUser();
   const password = process.env.NEO4J_PASSWORD!;
   if (!uri || !user || !password) {
     throw commandError(neo4jMissingMessage(), EXIT_CODE.USAGE);
@@ -3804,8 +3809,8 @@ export function activate(host: ExtensionApi): void {
     const graph = shapeGraph(fullGraph, { finished, edges, includeClosed, rootId: root, depth, filter });
     const output = renderExport(format, graph);
 
-    const rawOutput = readExportOption(options, "output");
-    const outputPath = typeof rawOutput === "string" && rawOutput.trim().length > 0 ? rawOutput.trim() : undefined;
+    const rawOutput = readExportOption(options, "output") ?? ctx.args?.[0];
+    const outputPath = typeof rawOutput === "string" && rawOutput.trim().length > 0 ? rawOutput : undefined;
     if (rawOutput !== undefined && outputPath === undefined) {
       throw commandError("--output requires a file path.", EXIT_CODE.USAGE);
     }

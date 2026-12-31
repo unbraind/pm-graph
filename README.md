@@ -5,146 +5,73 @@
   <img src="https://raw.githubusercontent.com/unbraind/pm-brand/5c80a2b707f3a00afe986e81e520843b86f3ee83/banners/pm-graph.svg" alt="pm-graph · Triplicate">
 </picture>
 
-Knowledge graph and dependency graph extension for [pm CLI](https://github.com/unbraind/pm-cli) workspaces, with optional Neo4j sync.
-
-The extension reads item metadata through the pm SDK, then turns items, parent links, `blocked_by` metadata, dependency metadata, tags, statuses, types, assignees, sprints, and releases into graph nodes and relationships.
-
-It can sync that graph into Neo4j, or export it offline to **Mermaid**, **Graphviz DOT**, **JSON Graph**, **Cypher**, **GraphML**, or **PlantUML** via `pm pm-graph export` — with neighborhood (`--root`/`--depth`), edge-type (`--edges`), and node (`--filter type=...|status=...`) shaping.
-
-> **Note:** pm-cli 2026.7.18 introduced a built-in `pm graph` command group (bounded traversals, analytics, and governance audit over the workspace relationship graph). pm-graph complements it with Neo4j sync and multi-format visual/diagram exports. The package's exporter adapter is registered as `graph-export` (`pm graph-export export`) so it does not collide with the core command.
-
-It also ships **offline graph analytics** (no Neo4j required): `pm pm-graph analyze`, `explain`, `cycles`, `path`, `critical-path`, `topo-sort`, and `impact` run dependency-cycle detection, item-centric dependency inspection, shortest-path, longest-chain, topological ordering, downstream-impact, orphan/root/leaf, bottleneck connector, and centrality analysis directly against your workspace.
-
-## Quick Start
-
-**Step 1 — Install the extension:**
-
-```bash
-pm package install github.com/unbraind/pm-graph
-pm pm-graph ping
-```
-
-**Step 2 — Configure Neo4j environment variables** (only needed for `sync`, `status`, `query`, `neighbors`):
-
-```bash
-export NEO4J_URI=bolt://localhost:7687
-export NEO4J_USER=neo4j
-export NEO4J_PASSWORD=change-me
-```
-
-**Step 3 — Sync your workspace to Neo4j:**
-
-```bash
-pm pm-graph sync --json
-```
-
-That's it. Open Neo4j Browser at `http://localhost:7474` to explore your graph.
+pm-graph helps pm users export workspace relationships, inspect dependency chains, and sync graphs to Neo4j.
 
 ## Install
 
-```bash
-pm package install github.com/unbraind/pm-graph
-pm pm-graph ping
-```
+Install [pm CLI](https://github.com/unbraind/pm-cli) first.
 
-To reinstall or update:
+Open a new terminal (Bash or Zsh, or Git Bash or WSL on Windows) in a folder outside any pm project or Git repository, and use it for every block.
 
 ```bash
-pm package install github.com/unbraind/pm-graph --force
+unset PM_PATH PM_AUTHOR NEO4J_URI NEO4J_USER NEO4J_USERNAME NEO4J_PASSWORD NEO4J_DATABASE NEO4J_CONNECTION_TIMEOUT_MS NEO4J_MAX_RETRY_MS PM_GRAPH_PROJECT_KEY
+mkdir pm-graph-demo && cd pm-graph-demo &&
+  pm init demo --author agent-a --defaults --agent-guidance skip &&
+  pm package install npm:pm-graph --project
 ```
 
-## Environment Variables
-
-| Variable | Required | Description |
-|---|---|---|
-| `NEO4J_URI` | Yes (for Neo4j commands) | Bolt URI, e.g. `bolt://localhost:7687` |
-| `NEO4J_USER` | Yes (for Neo4j commands) | Neo4j username, e.g. `neo4j` |
-| `NEO4J_PASSWORD` | Yes (for Neo4j commands) | Neo4j password |
-| `NEO4J_DATABASE` | No | Target database (defaults to server default) |
-| `PM_GRAPH_PROJECT_KEY` | No | Override the project key (defaults to workspace directory name) |
-
-The commands `export`, `cypher`, `analyze`, `cycles`, `path`, `critical-path`, `topo-sort`, and `impact`, plus the `graph-export` exporter adapter, do not require Neo4j at all.
-
-## Pure graph projection
-
-TypeScript consumers can call `graphFromItems(items, workspace, extraDependencies)` from `pm-graph`. It builds the same node and relationship shape as the offline export without installing or activating an extension, reading a tracker, or contacting Neo4j. Supply a certified complete, authorization-scoped item collection; the function does not perform those checks for callers. `extraDependencies` is a `Map` keyed by item ID and can be empty when the item metadata already contains its dependencies. The first occurrence of a duplicate `(from, to, type)` relationship supplies its properties.
-
-## Commands
-
-### `pm pm-graph ping`
-
-Verify that the extension is active. Returns the extension version and whether Neo4j is configured.
+To repeat the guide, delete `pm-graph-demo`, open a new terminal, and start again.
 
 ```bash
 pm pm-graph ping --json
 ```
 
-Example output:
+Check for `ok: true` and `neo4jConfigured: false`.
 
-```json
-{
-  "ok": true,
-  "source": "pm-graph",
-  "neo4jConfigured": true,
-  "version": "0.2.0"
-}
+## Offline demo
+
+This block creates three tasks and their dependencies for the demo.
+
+```bash
+pm create task "Design the API" --id design --tags api --json
+pm create task "Build the endpoint" --id build --status in_progress --blocked-by demo-design --json
+pm create task "Write the guide" --id docs --blocked-by demo-build --json
 ```
+
+Read the `id` field from each `pm create` result. The demo project adds its `demo-` prefix, so the first command returns `"id": "demo-design"`. Use the full IDs in graph commands.
+
+## Commands
 
 ### `pm pm-graph export`
 
-Export the current workspace as a dependency and knowledge graph in JSON format. Returns `nodes`, `relationships`, and a `projectKey`. **Does not require Neo4j.**
+Export the current workspace as a graph with `nodes`, `relationships`, and a `projectKey`. Pass `--json` for JSON output.
 
 ```bash
 pm pm-graph export --json
 ```
 
-Example output (abbreviated):
+The demo export includes `demo-docs → demo-build → demo-design` as `BLOCKED_BY` relationships.
 
-```json
-{
-  "ok": true,
-  "graph": {
-    "generatedAt": "2026-05-14T10:00:00.000Z",
-    "workspace": "/path/to/workspace",
-    "projectKey": "my-project",
-    "nodes": [
-      { "id": "TASK-1", "labels": ["PmItem", "task"], "properties": { "title": "Build API", "status": "in_progress" } }
-    ],
-    "relationships": [
-      { "from": "TASK-2", "to": "TASK-1", "type": "BLOCKED_BY", "properties": {} }
-    ]
-  }
-}
-```
-
-Pass `--format <cypher|mermaid|dot|json|graphml|plantuml>` to render the graph into an offline format on stdout instead of the default graph object. `--format json` emits a valid JSON Graph (`nodes`/`edges`) document on stdout (parseable with `JSON.parse`), so it is the right choice for piping into other tools. The default (no `--format`) and `--json` behaviours are unchanged.
+Use `--format` to print a rendered document or `--output` to write it to a file. The JSON Graph format has `graph.nodes` and `graph.edges`.
 
 ```bash
-pm pm-graph export --format json | jq '.graph.nodes | length'
-pm pm-graph export --format mermaid > graph.mmd
-pm pm-graph export --format dot --output graph.dot        # write to a file
-pm pm-graph export --format graphml --output graph.graphml # GraphML XML for yEd / Gephi / NetworkX
-pm pm-graph export --format plantuml --output graph.puml   # PlantUML object diagram
+pm pm-graph export --format json --edges deps
+pm pm-graph export --format mermaid --edges deps
+pm pm-graph export --format dot --output graph.dot
+pm pm-graph export --format graphml --output graph.graphml
+pm pm-graph export --format plantuml --output graph.puml
 ```
 
 Shape the exported graph (works with and without `--format`; once any shaping flag is used, closed/canceled items are excluded unless `--include-closed` is set):
 
 ```bash
-# Dependency edges only (drop facet + tag edges)
-pm pm-graph export --format mermaid --edges deps
-
-# Only tag relationships
 pm pm-graph export --format mermaid --edges tags
-
-# 2-hop neighborhood around one item (undirected reachability)
-pm pm-graph export --format dot --root TASK-42 --depth 2
-
-# Include closed/canceled items (excluded once shaping is requested)
-pm pm-graph export --format json --include-closed
-
-# Scope to Task items that are open or in_progress
+pm pm-graph export --format dot --root demo-build --depth 2
 pm pm-graph export --format dot --filter type=Task --filter status=open,in_progress
 ```
+
+The first command keeps only the connections to tags; the items stay in the picture. The second shows everything within two steps of `demo-build`, in both directions. The
+third shows tasks that are open or in progress.
 
 | Flag | Values | Default | Description |
 |---|---|---|---|
@@ -169,158 +96,15 @@ roll back the entire batch on a mismatch. This is the same guarded plan used by
 pm pm-graph cypher --json
 ```
 
-Example output (abbreviated):
-
-```json
-{
-  "ok": true,
-  "graph": { "nodes": 12, "relationships": 8 },
-  "statements": [
-    {
-      "statement": "MATCH (n:PmGraphNode {projectKey: $projectKey}) DETACH DELETE n",
-      "parameters": { "projectKey": "my-project" }
-    }
-  ]
-}
-```
-
 ### `graph-export` exporter adapter (`pm graph-export export`)
 
-The same offline export pipeline is also registered with pm's native exporter registry under the adapter name `graph-export` (mirroring pm-csv's `csv-export`), which auto-creates the `pm graph-export export [file]` command. It is fully offline and never touches Neo4j.
-
-> Before pm-graph 2026.7.18 the adapter was named `graph` (invoked as `pm graph export`). pm-cli 2026.7.18 introduced a built-in `pm graph` command group, so the adapter was renamed to avoid grafting extension subcommands onto the core command. Note that the auto-generated adapter command currently drops its option contracts on the CLI surface (upstream [pm-cli#574](https://github.com/unbraind/pm-cli/issues/574)) — prefer the canonical `pm pm-graph export`, which exposes the full `--format`/`--output`/shaping flag set documented above.
-
-Example output (`pm pm-graph export --format mermaid --edges deps`):
-
-```mermaid
-graph TD
-  n_TASK_2["Build API [TASK-2] (in_progress)"]
-  n_TASK_1["Design schema [TASK-1] (closed)"]
-  n_TASK_2 -->|BLOCKED_BY| n_TASK_1
-```
-
-### `pm pm-graph sync`
-
-Sync the current workspace graph into Neo4j using the `NEO4J_*` environment variables.
-
-- **Default (incremental):** Upserts all nodes and relationships, then deletes stale nodes that are no longer present in the workspace.
-- **`--full`:** Replaces the project's owned `PmGraphNode` entries in one transaction. Foreign nodes or relationships refuse the complete sync with `SINK_CONFLICT`.
-
-Sync takes write locks before checking ownership, deletes only owned
-relationships, and uses plain node deletion so a concurrent foreign edge causes
-rollback. Existing unmarked Neo4j records remain readable; writing over them
-requires explicit ownership reconciliation or an empty destination. No record is
-automatically adopted from its label alone.
-
-After every sync, a `lastSyncedAt` timestamp is stored in a `PmGraphSync` metadata node in Neo4j.
+The `graph-export` adapter uses pm's exporter registry and writes JSON Graph by default.
 
 ```bash
-pm pm-graph sync --json          # incremental
-pm pm-graph sync --full --json   # complete resync
+pm graph-export export --output adapter.json --json
 ```
 
-Example output:
-
-```json
-{
-  "ok": true,
-  "projectKey": "my-project",
-  "syncedNodes": 18,
-  "syncedRelationships": 11,
-  "deletedStaleNodes": 0,
-  "fullSync": false
-}
-```
-
-### `pm pm-graph status`
-
-Show Neo4j configuration status, node and relationship counts for the current project, local pm item count, the last sync timestamp, and the extension version.
-
-```bash
-pm pm-graph status --json
-```
-
-Example output (Neo4j connected):
-
-```json
-{
-  "ok": true,
-  "neo4jConfigured": true,
-  "projectKey": "my-project",
-  "workspace": "/path/to/workspace",
-  "localItemCount": 15,
-  "nodeCount": 18,
-  "relationshipCount": 11,
-  "lastSyncedAt": "2026-05-14T10:00:00.000Z",
-  "syncVersion": "0.2.0",
-  "version": "0.2.0"
-}
-```
-
-Example output (Neo4j not configured):
-
-```json
-{
-  "ok": true,
-  "neo4jConfigured": false,
-  "message": "Neo4j is not configured. Set NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD before using this command.",
-  "projectKey": "my-project",
-  "workspace": "/path/to/workspace",
-  "localItemCount": 15,
-  "version": "0.2.0"
-}
-```
-
-### `pm pm-graph query`
-
-Run a **read-only** Cypher query against Neo4j and return JSON results. Destructive Cypher keywords (`CREATE`, `MERGE`, `DELETE`, `DETACH`, `DROP`, `REMOVE`, `SET`) are blocked to prevent accidental data modification.
-
-```bash
-pm pm-graph query "MATCH (n:PmGraphNode {projectKey: 'my-project'}) RETURN n.id, n.title LIMIT 10" --json
-```
-
-Example output:
-
-```json
-{
-  "ok": true,
-  "count": 2,
-  "records": [
-    { "n.id": "TASK-1", "n.title": "Build API" },
-    { "n.id": "TASK-2", "n.title": "Write tests" }
-  ]
-}
-```
-
-### `pm pm-graph neighbors`
-
-Return all 1-hop neighbors with relationships for a given node ID. Each neighbor includes the relationship type, direction (`outgoing` or `incoming`), and properties.
-
-```bash
-pm pm-graph neighbors TASK-42 --json
-```
-
-Example output:
-
-```json
-{
-  "ok": true,
-  "center": { "id": "TASK-42", "title": "Deploy service", "_labels": ["PmItem", "task"] },
-  "neighbors": [
-    {
-      "node": { "id": "TASK-10", "title": "Build service" },
-      "relationship": { "type": "BLOCKED_BY", "direction": "outgoing", "properties": {} }
-    }
-  ]
-}
-```
-
-## Without git
-
-All offline graph commands, including `evidence-path`, `refresh`, `contract` and `blocker-cuts`, and the graph exporter
-work in plain initialized trackers without Git. Neo4j commands need their
-documented database configuration and connectivity; they also do not need a
-Git repository.
+The adapter was renamed from `graph` when pm added its built-in `pm graph` commands. Use `pm pm-graph export` for format and shaping flags or raw stdout ([pm-cli#574](https://github.com/unbraind/pm-cli/issues/574)).
 
 ## Offline Analytics
 
@@ -330,10 +114,10 @@ Return a directed relationship witness minimizing **caller-declared item-read
 cost**, alongside the ordinary SDK shortest-hop path. This is a read-only
 explanation over the current projection; it reads no evidence files and performs
 no context packing. Both endpoints count toward cost. Use one common unit (for
-example estimated tokens) for every cost in a query.
+example estimated tokens) for every cost in a query. Supply your own IDs and costs file.
 
-```bash
-pm pm-graph evidence-path goal-id prerequisite-id \
+```text
+pm pm-graph evidence-path <from> <to> \
   --edges BLOCKED_BY,CHILD_OF --costs costs.json --json
 ```
 
@@ -385,8 +169,8 @@ core traversal/topology and existing export shaping: it preserves reachability f
 tracker records, external store, sync plan, or replay journal.
 
 ```bash
-pm pm-graph contract goal-id prerequisite-id --edges BLOCKED_BY,CHILD_OF --json
-pm pm-graph contract goal-id prerequisite-id --edges BLOCKED_BY,CHILD_OF --expand g2 --limit 32
+pm pm-graph contract demo-docs demo-design --edges BLOCKED_BY,CHILD_OF --json
+pm pm-graph contract demo-docs demo-design --edges BLOCKED_BY,CHILD_OF --expand g2 --limit 32
 ```
 
 The CLI reads a certified complete SDK snapshot with extensions disabled. It retains
@@ -433,8 +217,8 @@ graph-view data operation; it complements core dominators/articulation/plan/impa
 and this package's path/critical-path commands.
 
 ```bash
-pm pm-graph blocker-cuts goal-id
-pm pm-graph blocker-cuts goal-id --max-cuts 16 --max-states 20000 --json
+pm pm-graph blocker-cuts demo-docs
+pm pm-graph blocker-cuts demo-docs --max-cuts 16 --max-states 20000 --json
 ```
 
 Every upstream unresolved prerequisite path must meet a returned cut. All
@@ -523,33 +307,11 @@ Comprehensive graph-health report: dependency-cycle count, orphan items (no edge
 
 ```bash
 pm pm-graph analyze --json
-pm pm-graph analyze --root pm-ep18 --depth 2 --json
+pm pm-graph analyze --root demo-build --depth 2 --json
 pm pm-graph analyze --include-closed --json
 ```
 
-Example output (abbreviated):
-
-```json
-{
-  "ok": true,
-  "itemCount": 7,
-  "structuralEdgeCount": 6,
-  "cycleCount": 1,
-  "cycles": [["pm-oj3m", "pm-zc3a", "pm-oj3m"]],
-  "orphans": ["pm-op0k"],
-  "roots": ["pm-ep18"],
-  "leaves": ["pm-hd71"],
-  "longestChainLength": 4,
-  "longestChain": ["pm-ep18", "pm-k849", "pm-p2q3", "pm-hd71"],
-  "connectedComponents": 3,
-  "blockedItemCount": 5,
-  "topDegreeCentrality": [{ "id": "pm-ep18", "degree": 2, "inDegree": 0, "outDegree": 2 }],
-  "maxDepth": 3,
-  "depthByItem": [{ "id": "pm-hd71", "depth": 3 }, { "id": "pm-p2q3", "depth": 2 }],
-  "articulationPoints": ["pm-p2q3"],
-  "bridgeEdges": [{ "from": "pm-k849", "to": "pm-p2q3" }]
-}
-```
+The demo has three items, two structural edges, zero cycles, and a longest chain of three items.
 
 The `maxDepth` and `depthByItem` fields report the **dependency depth** of each item — the number of edges on the longest chain of blocking dependencies starting at the item (its distance to a leaf along blocker edges). A leaf has depth `0`; `maxDepth` equals the critical-path depth. `depthByItem` is sorted deepest-first. These fields are additive; all previously emitted fields are unchanged.
 
@@ -564,31 +326,34 @@ single points of coordination failure in a large pm workspace.
 Detect and list dependency cycles. Each cycle is printed as an ordered id path (first id equals last). **Exits with code 1 when any cycle exists** (so it can gate CI) and exits 0 when there are none.
 
 ```bash
-pm pm-graph cycles                     # human-readable; exit 1 if cycles found
-pm pm-graph cycles --json              # machine-readable
-pm pm-graph cycles --format mermaid    # render the cycle subgraph as Mermaid, then exit 1
-pm pm-graph cycles --format graphml    # render the cycle subgraph as GraphML, then exit 1
-pm pm-graph cycles --format dot       # render the cycle subgraph as a Graphviz digraph, then exit 1
-pm pm-graph cycles --filter type=Task # scope to Task items only before detecting cycles
+pm pm-graph cycles
+pm pm-graph cycles --json
+pm pm-graph cycles --format mermaid
+pm pm-graph cycles --format graphml
+pm pm-graph cycles --format dot
+pm pm-graph cycles --filter type=Task
 ```
+
+`cycles` exits with 1 when it finds a cycle. `--format` renders the items of the cycles as Mermaid, GraphML or Graphviz
+before it exits. `--filter` limits the items before the search.
 
 ```jsonc
 // no cycles -> exit 0
 { "ok": true, "cycleCount": 0, "cycles": [] }
 ```
 
-Pass `--format mermaid`, `--format graphml`, or `--format dot` to visualize **only the cycle-participating** nodes and edges (the union of every detected cycle) as a diagram. The diagram is printed to stdout first, then the command still **exits 1** so it keeps gating CI. The subgraph is rendered with the same renderers as `pm graph export`, so it embeds directly in docs. `--format text` (the default) is unchanged. When there are no cycles, `--format` is a no-op (an empty diagram is meaningless) and the normal exit-0 result is returned.
+Pass `--format mermaid`, `--format graphml`, or `--format dot` to visualize **only the cycle-participating** nodes and edges (the union of every detected cycle) as a diagram. The diagram is printed to stdout first, then the command still **exits 1** so it keeps gating CI. The subgraph is rendered with the same renderers as `pm pm-graph export`, so it embeds directly in docs. `--format text` (the default) is unchanged. When there are no cycles, `--format` is a no-op (an empty diagram is meaningless) and the normal exit-0 result is returned.
 
 ### `pm pm-graph path`
 
 Shortest **directed** dependency path between two item ids via BFS over structural edges. Missing arguments yield a usage error (exit 2); an unknown id yields a not-found error (exit 3).
 
 ```bash
-pm pm-graph path pm-ep18 pm-hd71 --json
+pm pm-graph path demo-docs demo-design --json
 ```
 
 ```json
-{ "ok": true, "from": "pm-ep18", "to": "pm-hd71", "found": true, "path": ["pm-ep18", "pm-hd71"], "length": 1 }
+{ "ok": true, "from": "demo-docs", "to": "demo-design", "found": true, "path": ["demo-docs", "demo-build", "demo-design"], "length": 2 }
 ```
 
 ### `pm pm-graph explain`
@@ -596,25 +361,11 @@ pm pm-graph path pm-ep18 pm-hd71 --json
 Explain one item in a single offline report: immediate blockers, immediate dependents, transitive downstream impact, dependency depth, critical chain from the item, and cycle participation.
 
 ```bash
-pm pm-graph explain pm-ep18 --json
-pm pm-graph explain pm-ep18 --include-closed --json
+pm pm-graph explain demo-build --json
+pm pm-graph explain demo-build --include-closed --json
 ```
 
-```json
-{
-  "ok": true,
-  "id": "pm-ep18",
-  "item": { "id": "pm-ep18", "title": "Platform baseline", "type": "Task", "status": "in_progress" },
-  "blockers": [{ "id": "pm-k849", "title": "Schema migration", "relationTypes": ["BLOCKED_BY"] }],
-  "dependents": [{ "id": "pm-y7ht", "title": "Write docs", "relationTypes": ["BLOCKED_BY"] }],
-  "transitiveDependents": ["pm-y7ht", "pm-z19r"],
-  "dependencyDepth": 2,
-  "criticalChainFromItem": ["pm-ep18", "pm-k849", "pm-p2q3"],
-  "inCycle": false,
-  "cycleCount": 0,
-  "cycles": []
-}
-```
+In the demo, `demo-design` blocks `demo-build`, and `demo-docs` depends on it.
 
 If the id is unknown, the command returns a not-found error and includes nearest id suggestions when available.
 
@@ -624,17 +375,17 @@ The longest chain of blocking dependencies through the workspace — the critica
 
 ```bash
 pm pm-graph critical-path --json
-pm pm-graph critical-path --format mermaid     # render the critical-path chain as Mermaid
-pm pm-graph critical-path --format graphml     # render the critical-path chain as GraphML
-pm pm-graph critical-path --format dot          # render the critical-path chain as a Graphviz digraph
-pm pm-graph critical-path --filter type=Epic    # scope the critical path to Epic items
+pm pm-graph critical-path --format mermaid
+pm pm-graph critical-path --format graphml
+pm pm-graph critical-path --format dot
+pm pm-graph critical-path --filter type=Task
 ```
 
 ```json
-{ "ok": true, "length": 4, "path": ["pm-ep18", "pm-k849", "pm-p2q3", "pm-hd71"] }
+{ "ok": true, "length": 3, "path": ["demo-docs", "demo-build", "demo-design"] }
 ```
 
-Pass `--format mermaid`, `--format graphml`, or `--format dot` to print the critical-path **chain** as a diagram — exactly the chain nodes plus the edges connecting them — to stdout, reusing the same renderers as `pm graph export`. `--format text` (the default) returns the result object unchanged.
+Pass `--format mermaid`, `--format graphml`, or `--format dot` to print the critical-path **chain** as a diagram — exactly the chain nodes plus the edges connecting them — to stdout before the result object, using the same renderers as `pm pm-graph export`. `--format text` (the default) returns the result object alone.
 
 ### `pm pm-graph topo-sort`
 
@@ -647,9 +398,9 @@ pm pm-graph topo-sort --json
 ```json
 {
   "ok": true,
-  "count": 6,
+  "count": 3,
   "cyclic": false,
-  "order": ["pm-p030", "pm-ijd7", "pm-vc4q", "pm-yol1", "pm-0wtl", "pm-8k1m"]
+  "order": ["demo-design", "demo-build", "demo-docs"]
 }
 ```
 
@@ -658,25 +409,32 @@ pm pm-graph topo-sort --json
 List every item **transitively blocked-by / downstream** of a given item id — the reverse-reachable set following edge direction. Complements `path` and `neighbors`. A missing id yields a not-found error (exit 3); no id yields a usage error (exit 2).
 
 ```bash
-pm pm-graph impact pm-vc4q --json
+pm pm-graph impact demo-design --json
 ```
 
 ```json
-{ "ok": true, "id": "pm-vc4q", "count": 3, "impacted": ["pm-0wtl", "pm-8k1m", "pm-yol1"] }
+{ "ok": true, "id": "demo-design", "count": 2, "impacted": ["demo-build", "demo-docs"] }
 ```
 
 ## Snapshot graph change impact
 
 `compareGraphSnapshots(before, after, goal, options?)` compares two explicit
 `Graph` SDK values. The CLI accepts regular JSON files containing those values
-or the existing export command's `{ graph: ... }` envelope:
+or the export command's `{ graph: ... }` envelope.
+
+This block prepares two demo snapshots by completing the design task between exports.
 
 ```bash
-pm pm-graph snapshot-impact before.json after.json goal-id --limit 16 --json
-pm pm-graph snapshot-impact before.json after.json goal-id --limit 16 --offset 16
+pm pm-graph export --json > before.json
+pm close demo-design --reason "Design complete"
+pm pm-graph export --json > after.json
 ```
 
-The result reports gained/lost upstream prerequisites and downstream dependents,
+```bash
+pm pm-graph snapshot-impact before.json after.json demo-docs --limit 16 --json
+```
+
+The demo loses the `demo-design` blocker frontier. The result reports gained/lost upstream prerequisites and downstream dependents,
 added/removed minimal blocker frontiers, and explicit `SUPPORTS`/`EVIDENCE_FOR`
 links into the goal or its upstream prerequisites. Removed facts carry the
 earlier node title and status, even if that node was deleted. A deleted goal is
@@ -723,8 +481,8 @@ edges must be supplied explicitly by the caller's backend. Support is a linked
 structural assertion, not verification of a document, file, test run or URL.
 The comparison never accesses those resources or either live backend.
 
-See the [SDK and CLI example](docs/snapshot-impact-example.md) and the
-[public tracker validation](docs/snapshot-impact-validation.md).
+See the [SDK and CLI example](https://github.com/unbraind/pm-graph/blob/main/docs/snapshot-impact-example.md) and the
+[public tracker validation](https://github.com/unbraind/pm-graph/blob/main/docs/snapshot-impact-validation.md).
 
 ## Without git
 
@@ -734,6 +492,140 @@ explicit JSON files and also works without a tracker. Neo4j operations require
 their configured database connection. None of these graph operations needs a
 git repository; the no-git regression runs the installed CLI with git absent
 from PATH.
+
+## Neo4j
+
+To use `sync`, `query`, `neighbors`, or `refresh --neo4j`, configure a reachable Neo4j server and credentials in the terminal for your real project. `status` checks the database when configured and reports local information otherwise.
+
+| Variable | Description |
+|---|---|
+| `NEO4J_URI` | Required Bolt URI |
+| `NEO4J_USER` | Required username. If empty or unset, pm-graph uses `NEO4J_USERNAME`. |
+| `NEO4J_PASSWORD` | Required password |
+| `NEO4J_DATABASE` | Optional database. Uses the server default if unset. |
+| `PM_GRAPH_PROJECT_KEY` | Optional project key. Defaults to the workspace directory name. |
+| `NEO4J_CONNECTION_TIMEOUT_MS` | Optional connection timeout in milliseconds |
+| `NEO4J_MAX_RETRY_MS` | Optional transaction retry time in milliseconds |
+
+### `pm pm-graph sync`
+
+Sync the current workspace graph into Neo4j using the `NEO4J_*` environment variables.
+
+- **Default (incremental):** Upserts all nodes and relationships, then deletes stale nodes that are no longer present in the workspace.
+- **`--full`:** Replaces the project's owned `PmGraphNode` entries in one transaction. Foreign nodes or relationships refuse the complete sync with `SINK_CONFLICT`.
+
+Sync takes write locks before checking ownership, deletes only owned
+relationships, and uses plain node deletion so a concurrent foreign edge causes
+rollback. Existing unmarked Neo4j records remain readable; writing over them
+requires explicit ownership reconciliation or an empty destination. No record is
+automatically adopted from its label alone.
+
+After every sync, a `lastSyncedAt` timestamp is stored in a `PmGraphSync` metadata node in Neo4j.
+
+```text
+pm pm-graph sync --json          # incremental
+pm pm-graph sync --full --json   # complete resync
+```
+
+Example output:
+
+```json
+{
+  "ok": true,
+  "projectKey": "my-project",
+  "syncedNodes": 18,
+  "syncedRelationships": 11,
+  "deletedStaleNodes": 0,
+  "fullSync": false
+}
+```
+
+### `pm pm-graph status`
+
+Show Neo4j configuration status, node and relationship counts for the current project, local pm item count, the last sync timestamp, and the extension version.
+
+```text
+pm pm-graph status --json
+```
+
+Example output (Neo4j connected):
+
+```json
+{
+  "ok": true,
+  "neo4jConfigured": true,
+  "projectKey": "my-project",
+  "workspace": "/path/to/workspace",
+  "localItemCount": 15,
+  "nodeCount": 18,
+  "relationshipCount": 11,
+  "lastSyncedAt": "2026-05-14T10:00:00.000Z",
+  "syncVersion": "0.2.0",
+  "version": "0.2.0"
+}
+```
+
+Example output (Neo4j not configured):
+
+```json
+{
+  "ok": true,
+  "neo4jConfigured": false,
+  "message": "Neo4j is not configured. Set NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD before using this command.",
+  "projectKey": "my-project",
+  "workspace": "/path/to/workspace",
+  "localItemCount": 15,
+  "version": "0.2.0"
+}
+```
+
+### `pm pm-graph query`
+
+Run a **read-only** Cypher query against Neo4j and return JSON results. Destructive Cypher keywords (`CREATE`, `MERGE`, `DELETE`, `DETACH`, `DROP`, `REMOVE`, `SET`) are blocked to prevent accidental data modification.
+
+```text
+pm pm-graph query "MATCH (n:PmGraphNode {projectKey: 'my-project'}) RETURN n.id, n.title LIMIT 10" --json
+```
+
+Example output:
+
+```json
+{
+  "ok": true,
+  "count": 2,
+  "records": [
+    { "n.id": "TASK-1", "n.title": "Build API" },
+    { "n.id": "TASK-2", "n.title": "Write tests" }
+  ]
+}
+```
+
+### `pm pm-graph neighbors`
+
+Return all 1-hop neighbors with relationships for a given node ID. Each neighbor includes the relationship type, direction (`outgoing` or `incoming`), and properties.
+
+```text
+pm pm-graph neighbors <item-id> --json
+```
+
+Example output:
+
+```json
+{
+  "ok": true,
+  "center": { "id": "TASK-42", "title": "Deploy service", "_labels": ["PmItem", "task"] },
+  "neighbors": [
+    {
+      "node": { "id": "TASK-10", "title": "Build service" },
+      "relationship": { "type": "BLOCKED_BY", "direction": "outgoing", "properties": {} }
+    }
+  ]
+}
+```
+
+## Pure graph projection
+
+TypeScript consumers can call `graphFromItems(items, workspace, extraDependencies)` from `pm-graph`. It builds the same node and relationship shape as the offline export without installing or activating an extension, reading a tracker, or contacting Neo4j. Supply a certified complete, authorization-scoped item collection; the function does not perform those checks for callers. `extraDependencies` is a `Map` keyed by item ID and can be empty when the item metadata already contains its dependencies. The first occurrence of a duplicate `(from, to, type)` relationship supplies its properties.
 
 ## Graph Model
 
@@ -760,7 +652,9 @@ MATCH (n:PmGraphNode {projectKey: 'my-project'}) RETURN n LIMIT 25
 
 ## Development
 
-```bash
+From a clone of this repository, build and install into a local development tracker.
+
+```text
 cd /path/to/pm-graph
 npm install
 npm run build
@@ -820,7 +714,7 @@ field values or executable Cypher. Alternatively use the ordinary raw export.
 
 ### Adoption recipe
 
-1. Pin the development SDK to 2026.10.13 and align the peer and manifest floor.
+1. Align the development SDK, peer dependency, and manifest compatibility floor.
 2. Declare `read_output: { row_keys: [...] }` on readers only; use actual,
    non-overlapping array or object-map paths, or `[]` for a singleton.
 3. Return a structured object. Keep raw document rendering on its ordinary
@@ -837,7 +731,7 @@ field values or executable Cypher. Alternatively use the ordinary raw export.
 Visual exports use build-time values from the exact `pm-brand` development pin:
 form paper, carbon ink, ruled item sheets and explicit status fills. Portable font
 stacks put Archivo, Public Sans and Martian Mono first and fetch no external fonts.
-[Design, themes, token parity and reproducible review renders](docs/triplicate-visuals.md).
+[Design, themes, token parity and reproducible review renders](https://github.com/unbraind/pm-graph/blob/main/docs/triplicate-visuals.md).
 The README banner embeds pm-brand's committed output at an immutable SHA.
 
 ## Consent-scoped cross-workspace projection
