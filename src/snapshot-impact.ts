@@ -206,7 +206,8 @@ export function compareGraphSnapshots(before: Graph, after: Graph, goal: string,
   const support: Array<Map<string, { from: string; to: string }>> = [];
   for (const [index, cone, side] of [[left, cones[0], "before"], [right, cones[1], "after"]] as const) {
     const facts = new Map<string, { from: string; to: string }>();
-    for (const [key, edge] of [...index.evidence].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+    for (const key of [...index.evidence.keys()].sort()) {
+      const edge = index.evidence.get(key)!; // The key comes from this map.
       if (!spend()) return failure!;
       if ((!isItem(index) || edge.to !== goal) && !cone.has(edge.to)) continue;
       if (!index.nodes.has(edge.from)) return incomplete(edge.from, "Include every evidence endpoint supporting the goal or its prerequisites.", side);
