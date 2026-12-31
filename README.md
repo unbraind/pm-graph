@@ -399,12 +399,11 @@ arrows describe existential member-to-member links and may contain additional lo
 
 Group rows include exact member IDs, inbound/outbound boundary signatures and unknown/
 cycle flags. Edge rows include counts and an original endpoint witness; answer rows
-include a shortest original node path and matching selected edge types. The SDK checks
-all boundary pairs on the quotient before reporting success. Equality of a group's
-inbound signature ensures any boundary reaching one member can reach every member;
-this invariant propagates across each summary arrow. No removed or invented boundary
-path can pass the quotient check. Other questions (metadata, arbitrary member pairs,
-edge multiplicity, ontology execution order) require expanding IDs against the source.
+include a shortest original node path and matching selected edge types. All members
+of a group are reachable from the same boundary IDs. This invariant propagates
+across each summary arrow and preserves directed reachability between boundary
+IDs. Other questions (metadata, arbitrary member pairs, edge multiplicity, ontology
+execution order) require expanding IDs against the source.
 
 JSON and default TOON use the host renderer and output controls. `--limit` (default
 100, max 1000) and `--offset` page rows with explicit counts and `nextOffset`;

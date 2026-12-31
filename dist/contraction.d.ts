@@ -87,8 +87,9 @@ export type ContractionResult = {
 export declare function contractionRefusal(code: ContractionRefusalCode, remedy: string): ContractionResult;
 /**
  * Collapse equal inbound/outbound boundary signatures, preserving original SCCs and
- * unknown endpoints as singleton groups. All ordered boundary pairs are checked on
- * the quotient before success; witnesses always come from the original SDK index.
+ * unknown endpoints as singleton groups. Each group is uniform in which boundary
+ * nodes can reach it, so quotient edges preserve the reachable boundary pairs.
+ * Witnesses always come from the original SDK index.
  * The result is a read-only explanation view, not a lossless tracker serialization.
  */
 export declare function contractGraph(input: ContractionInput): ContractionResult;

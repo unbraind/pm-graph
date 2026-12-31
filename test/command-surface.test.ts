@@ -646,3 +646,14 @@ test("an invalid explicit tracker root fails with a USAGE exit rather than an em
     rmSync(ws, { recursive: true, force: true });
   }
 });
+
+test("Neo4j routing query errors keep their reason and redact URI credentials", async () => {
+  await withCommandWorkspace("pmg-uri-redaction-", async ({ harness, pmRoot }) => {
+    const uri = "  neo4j://fixture-user:fixture-password@127.0.0.1:9?invalid-routing-query";
+    const original = applyEnv({ ...NEO4J_FAIL_ENV, NEO4J_URI: uri });
+    try {
+      const result = await harness.runCommand({ command: "pm-graph sync", pmRoot }) as CmdResult;
+      assert.match(String(result.errorMessage), /Invalid parameters: 'invalid-routing-query' in URL '\s+neo4j:\/\/127\.0\.0\.1:9\?invalid-routing-query'\./);
+    } finally { restoreEnv(original); }
+  });
+});

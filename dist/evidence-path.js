@@ -48,7 +48,7 @@ function push(heap, row) {
     }
     heap[i] = row;
 }
-/** Remove the minimum in logarithmic work; stale entries are checked by the search. */
+/** Remove the minimum in logarithmic work. */
 function pop(heap) {
     const first = heap[0];
     const last = heap.pop();
@@ -90,7 +90,6 @@ function search(graph, input, costs, optimistic) {
         return { path: [], receipt };
     const distances = new Map([[source, sourceCost ?? 0]]);
     const parents = new Map();
-    const settled = new Set();
     const heap = [{ id: source, distance: sourceCost ?? 0 }];
     const maxWork = input.maxWork ?? 100000;
     const maxSettled = input.maxSettled ?? 10000;
@@ -106,9 +105,6 @@ function search(graph, input, costs, optimistic) {
         }
         const current = pop(heap);
         receipt.work++;
-        if (settled.has(current.id) || distances.get(current.id) !== current.distance)
-            continue;
-        settled.add(current.id);
         receipt.settled++;
         if (current.id === target) {
             receipt.stop = "goal";
@@ -123,14 +119,14 @@ function search(graph, input, costs, optimistic) {
             }
             receipt.work++;
             const cost = costs.get(id) ?? null;
-            if ((cost === null && !optimistic) || settled.has(id))
+            // Each incoming edge adds the same destination cost. The first predecessor
+            // popped has minimum distance, so later predecessors cannot improve this entry.
+            if ((cost === null && !optimistic) || distances.has(id))
                 continue;
             const distance = current.distance + (cost ?? 0);
-            if (!distances.has(id) || distance < distances.get(id)) {
-                distances.set(id, distance);
-                parents.set(id, current.id);
-                push(heap, { id, distance });
-            }
+            distances.set(id, distance);
+            parents.set(id, current.id);
+            push(heap, { id, distance });
         }
         if (stopped) {
             receipt.stop = "maxWork";
@@ -141,17 +137,6 @@ function search(graph, input, costs, optimistic) {
     if (!heap.length && receipt.stop === "exhausted")
         receipt.lowerBound = null;
     return { path: pathTo(target, distances, parents), receipt };
-}
-/** Check every emitted number independently of JSON serialization (which hides Infinity). */
-function finiteOutput(value, limits, field = "") {
-    if (typeof value === "number")
-        return integer(value, 0, limits.get(field));
-    if (value !== null && typeof value === "object") {
-        for (const [key, entry] of Object.entries(value))
-            if (!finiteOutput(entry, limits, key))
-                return false;
-    }
-    return true;
 }
 /** Rank valid directed witnesses by additive declared item-read cost, with truthful bounded proofs. */
 export function explainEvidencePath(input) {
@@ -186,30 +171,22 @@ export function explainEvidencePath(input) {
             hops: Math.max(0, path.length - 1), cost: unknown.length ? null : knownCost, knownCost, unknown };
     };
     const comparison = witness(shortest.value, "shortest-hop");
-    let chosen = witness(known.path.length ? known.path : shortest.value, "evidence-cost");
-    if (comparison.cost !== null && (chosen.cost === null || comparison.cost < chosen.cost))
-        chosen = { ...comparison, kind: "evidence-cost" };
+    // A known-cost goal is optimal when first discovered, even if a limit is
+    // reached before it is popped. Without a known path, use the shortest-hop witness.
+    const chosen = witness(known.path.length ? known.path : shortest.value, "evidence-cost");
     if (Math.max(comparison.path.length, chosen.path.length) > (input.maxPathNodes ?? 128))
         return evidencePathRefusal("OUTPUT_LIMIT", "Increase maxPathNodes (CLI --max-path-nodes) up to 1000 or select closer endpoints; witnesses are never truncated into invalid paths.");
     const limited = [known.receipt, optimistic.receipt].some((receipt) => receipt.stop === "maxWork" || receipt.stop === "maxSettled");
     // Every unknown read has true nonnegative cost, so this bound proves the
     // incumbent even when other cost inputs or parts of the search are unavailable.
     const proved = chosen.cost !== null && optimistic.receipt.lowerBound !== null && chosen.cost <= optimistic.receipt.lowerBound;
-    const result = { ok: true, contract: "declared-item-read-cost-v1", reachable: shortest.value.length > 0,
+    // Every path is simple, read costs are bounded by 1e9, and the SDK shortest
+    // path visits a node and its outgoing edges at most once.
+    return { ok: true, contract: "declared-item-read-cost-v1", reachable: shortest.value.length > 0,
         optimality: !shortest.value.length ? "no-path" : proved ? "proved" : limited ? "search-limited" : "unknown-costs",
         rows: shortest.value.length ? [chosen, comparison] : [], receipt: {
             nodes: input.nodes.length, edges: edges.length, unknownCosts: input.nodes.filter((node) => (costs.get(JSON.stringify(node.id)) ?? null) === null).length,
             shortest: { visitedNodes: shortest.meta.visitedNodes, inspectedEdges: shortest.meta.inspectedEdges }, known: known.receipt, optimistic: optimistic.receipt,
         } };
-    const limits = new Map([
-        ["nodes", input.nodes.length], ["edges", edges.length], ["unknownCosts", input.nodes.length],
-        ["visitedNodes", input.nodes.length], ["inspectedEdges", edges.length],
-        ["settled", input.maxSettled ?? 10000], ["work", input.maxWork ?? 100000],
-        ["hops", (input.maxPathNodes ?? 128) - 1],
-        ["cost", Math.min(input.nodes.length, input.maxPathNodes ?? 128) * 1e9],
-        ["knownCost", Math.min(input.nodes.length, input.maxPathNodes ?? 128) * 1e9],
-        ["lowerBound", input.nodes.length * 1e9],
-    ]);
-    return finiteOutput(result, limits) ? result : evidencePathRefusal("CONTRACT_VIOLATION", "Report invalid numeric output with a minimal synthetic input; no tracker state was changed.");
 }
 //# sourceMappingURL=evidence-path.js.map

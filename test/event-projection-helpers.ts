@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { TestContext } from "node:test";
 import { PmClient, listAllComplete, locateItem, readLocatedItem, readSettings, resolveItemTypeRegistry } from "@unbrained/pm-cli/sdk";
 import type { ItemMetadata } from "@unbrained/pm-cli/sdk";
 import { graphFromItems, readEventProjection, validateEventProjection } from "../src/index.ts";
@@ -16,6 +17,12 @@ export function fixture(): { ws: string; pmRoot: string; stateFile: string; clie
   assert.equal(result.status, 0, result.stderr);
   const pmRoot = join(ws, ".agents/pm");
   return { ws, pmRoot, stateFile: join(ws, "projection.json"), client: new PmClient({ pmRoot, noExtensions: true, author: "graph-test" }) };
+}
+/** Remove the isolated tracker after the test, including on assertion failures. */
+export function scopedFixture(t: TestContext): ReturnType<typeof fixture> {
+  const f = fixture();
+  t.after(() => rmSync(f.ws, { recursive: true, force: true }));
+  return f;
 }
 /** Explicitly clear every source scope field; random ambient focus must never supply a parent. */
 export async function seed(client: PmClient, id: string, type = "Task"): Promise<string> {

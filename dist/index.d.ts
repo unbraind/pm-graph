@@ -119,13 +119,13 @@ export declare function assertPmTracker(pmRoot: string): string;
  * not already a node — is materialized as an `ExternalPmItem` so the graph
  * never dangles a half-edge.
  *
- * @param items - pm item metadata to project.
+ * @param items - Native SDK items or captured metadata with an item id.
  * @param workspace - Workspace path, recorded on the returned graph.
  * @param depsByItem - Extra dependency records keyed by item id.
  * @param options - Set includeFacets to false for an item-only graph with unambiguous missing-item endpoints.
  * @returns The shaped graph with project metadata.
  */
-export declare function graphFromItems(items: readonly ItemMetadata[], workspace: string, depsByItem: Map<string, Array<Record<string, unknown>>>, options?: {
+export declare function graphFromItems(items: readonly (Pick<ItemMetadata, "id"> & Partial<ItemMetadata>)[], workspace: string, depsByItem: Map<string, Array<Record<string, unknown>>>, options?: {
     includeFacets?: boolean;
 }): Graph;
 type AnalyticsFlags = {
@@ -194,7 +194,7 @@ type StructuralEdge = {
  * Detect all elementary directed cycles among structural edges using an
  * iterative DFS with a recursion stack. Returns each cycle as an ordered id
  * path whose first and last ids are equal (e.g. [E, F, E]). Cycles are
- * de-duplicated by their canonical rotation so A->B->A and B->A->B collapse.
+ * emitted only from their smallest id so A->B->A and B->A->B collapse.
  */
 export declare function findCycles(nodes: string[], edges: StructuralEdge[]): string[][];
 /**

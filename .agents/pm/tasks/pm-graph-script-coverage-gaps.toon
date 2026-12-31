@@ -1,0 +1,19 @@
+id: pm-graph-script-coverage-gaps
+title: Cover the remaining raw V8 gaps in validation scripts
+description: Follow-up to pm-graph-fjfn. The source pass reached zero raw gaps in src. The full measurement passed its gate and reported 16 remaining ranges in the standalone release and validation scripts.
+type: Task
+status: open
+priority: 2
+tags[2]: coverage,scripts
+created_at: "2026-12-31T02:41:08.172Z"
+updated_at: "2026-12-31T02:41:11.842Z"
+author: codex-agent
+acceptance_criteria: Use the actual script entry points to cover reachable branches and prove guards with behavioral mutations. Keep existing error expectations. Repeat the full raw measurement and reach gate=0 with zero gaps.
+files[6]{path,scope}:
+  scripts/prepare-release-version.ts,project
+  scripts/validate-blocker-cuts.ts,project
+  scripts/validate-contraction.ts,project
+  scripts/validate-cross-workspace.ts,project
+  scripts/validate-event-projection.ts,project
+  scripts/validate-evidence-path.ts,project
+body: ""

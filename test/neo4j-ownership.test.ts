@@ -5,8 +5,8 @@ registerHooks({ resolve });
 import assert from "node:assert/strict";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import test from "node:test";
-import { fixture, seed } from "./event-projection-helpers.ts";
+import test, { type TestContext } from "node:test";
+import { fixture, scopedFixture, seed } from "./event-projection-helpers.ts";
 import { applyEnv, collectHandlers, restoreEnv } from "./helpers.ts";
 import { fakeRecord, getFakeNeo4jCalls, resetFakeNeo4j, setFakeNeo4jFail, setFakeNeo4jWrite, setFakeNeo4jRead, wasFakeNeo4jClosed } from "./fixtures/neo4j-fake.ts";
 import { createNeo4jProjectionSink } from "../src/index.ts";
@@ -91,10 +91,45 @@ test("both sync paths disclose concurrency/deletion conflicts and retain unrelat
     setFakeNeo4jFail("non-error availability failure");
     await assert.rejects(handlers.get("pm-graph sync")!({ cwd: f.ws, pm_root: f.pmRoot }), /Neo4j|non-error/);
     setFakeNeo4jFail(undefined);
-    for (const deleted of [undefined, null, "0", Infinity, NaN, -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
-      setFakeNeo4jWrite(() => ({ records: [fakeRecord({ foreign: 0, written: 1, deleted })] }));
+    for (const deleted of ["missing", undefined, null, "0", Infinity, NaN, -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+      setFakeNeo4jWrite(() => ({ records: [fakeRecord({ foreign: 0, written: 1, ...(deleted === "missing" ? {} : { deleted }) })] }));
       const result = await handlers.get("pm-graph sync")!({ cwd: f.ws, pm_root: f.pmRoot }) as EventProjectionReceipt;
       assert.equal(result.refusal?.code, "SINK_CONFLICT");
     }
   } finally { resetFakeNeo4j(); restoreEnv(savedEnv); rmSync(f.ws, { recursive: true, force: true }); }
+});
+
+/** Bind the fake driver to synthetic credentials and a disposable SDK tracker. */
+function neo4jWorkspace(t: TestContext, uri: string) {
+  const f = scopedFixture(t);
+  const saved = applyEnv({ NEO4J_URI: uri, NEO4J_USER: "fixture", NEO4J_PASSWORD: "synthetic" });
+  t.after(() => { resetFakeNeo4j(); restoreEnv(saved); });
+  return f;
+}
+
+test("sync rejects a foreign legacy marker before graph writes", async (t) => {
+  const { pmRoot, client } = neo4jWorkspace(t, "bolt://fixture.invalid");
+  await seed(client, "marker");
+  const run = (await collectHandlers()).get("pm-graph sync")!;
+  setFakeNeo4jWrite((query) => ({ records: query.includes("WITH m WHERE m.pmGraphOwner = $owner RETURN count(m) AS written") ? [] : [fakeRecord({ written: 1, foreign: 0, deleted: 0 })] }));
+  const outcome = await run({ pm_root: pmRoot }) as EventProjectionReceipt;
+  assert.equal(outcome.refusal?.code, "SINK_CONFLICT");
+  assert.ok(getFakeNeo4jCalls().every(({ query }) => !query.includes("SET n += $properties")));
+});
+
+test("projection sink preserves write errors and legacy sync redacts URI credentials", async (t) => {
+  const { pmRoot, client } = neo4jWorkspace(t, "neo4j+s://fixture-user:fixture-password@127.0.0.1:9");
+  await seed(client, "error");
+  const unavailable = new Error("Failed to connect to the server");
+  setFakeNeo4jFail(unavailable);
+  await assert.rejects(createNeo4jProjectionSink().apply({
+    expected: null, revision: "synthetic", projectKey: "fixture", sourceHead: {},
+    nodes: [], edges: [], removeNodes: [], removeEdges: [],
+  }), (error) => error === unavailable);
+  const run = (await collectHandlers()).get("pm-graph sync")!;
+  await assert.rejects(run({ pm_root: pmRoot }), (error: Error) => {
+    assert.match(error.message, /Neo4j is not reachable at neo4j\+s:\/\/127\.0\.0\.1:9\. Check that Neo4j is running and NEO4J_URI is correct\./);
+    assert.doesNotMatch(error.message, /fixture-user|fixture-password/);
+    return true;
+  });
 });

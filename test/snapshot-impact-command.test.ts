@@ -1,7 +1,8 @@
 import { testTime } from "./support/time.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import fs, { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -125,4 +126,51 @@ test("command refuses malformed files and flags without consulting a live tracke
     const absolute = await command({ args: [join(ws, "graph.json"), join(ws, "graph.json"), "goal", "--unresolved-statuses", "ready"] }) as SnapshotImpactResult;
     assert.equal(absolute.ok, true);
   } finally { rmSync(ws, { recursive: true, force: true }); }
+});
+
+
+test("snapshot reader accepts an export envelope but refuses growth and read failures", async (t) => {
+  const ws = mkdtempSync(join(tmpdir(), "pmg-snapshot-read-"));
+  t.after(() => rmSync(ws, { recursive: true, force: true }));
+  const command = (await collectHandlers()).get("pm-graph snapshot-impact")!;
+  const file = join(ws, "graph.json");
+  const graph = { nodes: [{ id: "goal", labels: ["PmItem"], properties: { status: "open" } }], relationships: [] };
+  writeFileSync(file, JSON.stringify({ graph }));
+  const invoke = () => command({ cwd: ws, args: ["graph.json", "graph.json", "goal"] }) as Promise<SnapshotImpactResult>;
+  const original = await invoke();
+  assert.ok(original.ok);
+  assert.equal(original.changed, false);
+  assert.equal(original.goalBefore?.id, "goal");
+
+  const stat = fs.fstatSync;
+  let grow = true;
+  t.mock.method(fs, "fstatSync", (fd: number) => {
+    const current = stat(fd);
+    if (grow) {
+      grow = false;
+      appendFileSync(file, " ".repeat(16 * 1024 * 1024));
+    }
+    return current;
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = await invoke();
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.refusal.code, "INPUT_LIMIT");
+      assert.equal(result.refusal.side, "before");
+    }
+  } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
+
+  writeFileSync(file, JSON.stringify({ graph }));
+  t.mock.method(fs, "readSync", () => { throw Object.assign(new Error("synthetic read failure"), { code: "EIO" }); });
+  syncBuiltinESMExports();
+  try {
+    const result = await invoke();
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.refusal.code, "INPUT_READ");
+      assert.equal(result.refusal.remedy, "Restore readable, stable regular snapshot files and retry.");
+    }
+  } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });

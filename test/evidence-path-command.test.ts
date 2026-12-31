@@ -2,7 +2,8 @@ import { testTime } from "./support/time.ts";
 import { testDepth } from "./support/depth.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import fs, { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -135,4 +136,28 @@ test("aggregate public-copy validator checks cost witnesses and emits no content
   await assert.rejects(() => main([]), /Supply one/);
   const printed = await captureStdout(() => main([pmRoot])); assert.equal(JSON.parse(printed.stdout).inputUnchanged, true);
   assert.ok(!printed.stdout.includes(pmRoot));
+});
+
+
+test("command refuses a costs file that grew after its initial stat", async (t) => {
+  const file = join(workspace, "changing-costs.json");
+  writeFileSync(file, JSON.stringify(ids.slice(0, 2).map((id) => ({ id, cost: 1 }))));
+  const request = { pm_root: pmRoot, cwd: workspace, args: ids.slice(0, 2), options: { costs: file, edges: "BLOCKED_BY" } };
+  assert.equal((await handler(request) as EvidencePathResult).ok, true);
+  const stat = fs.fstatSync;
+  let first = true;
+  t.mock.method(fs, "fstatSync", (fd: number) => {
+    const current = stat(fd);
+    if (first) {
+      first = false;
+      appendFileSync(file, " ");
+    }
+    return current;
+  });
+  syncBuiltinESMExports();
+  try {
+    const rejected = await handler(request) as EvidencePathResult;
+    assert.equal(rejected.ok, false);
+    if (!rejected.ok) assert.equal(rejected.refusal.code, "INPUT_UNAVAILABLE");
+  } finally { t.mock.restoreAll(); syncBuiltinESMExports(); }
 });

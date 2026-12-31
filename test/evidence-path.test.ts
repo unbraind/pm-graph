@@ -54,6 +54,23 @@ test("bounded search returns an incumbent without invented optimality, and may p
   assert.equal(one.optimality, "proved"); assert.equal(one.rows[0].hops, 0); assert.equal(one.rows[0].cost, 1);
 });
 
+test("a cheaper right heap child preserves the known witness under a settlement limit", () => {
+  const costs = [{ id: "s", cost: 0 }, { id: "a", cost: 1 }, { id: "b", cost: 20 },
+    { id: "c", cost: 2 }, { id: "d", cost: 40 }, { id: "goal", cost: 1 }];
+  const output = success({
+    from: "s", to: "goal", edgeTypes: ["E"], maxSettled: 3, costs,
+    nodes: costs.map(({ id }) => ({ id })),
+    edges: [["s", "a"], ["s", "b"], ["s", "c"], ["s", "d"], ["b", "goal"], ["c", "goal"]]
+      .map(([from, to]) => ({ from, to, type: "E" })),
+  });
+  assert.deepEqual(output.rows.map(({ path, cost }) => ({ path, cost })), [
+    { path: ["s", "c", "goal"], cost: 3 },
+    { path: ["s", "b", "goal"], cost: 21 },
+  ]);
+  assert.equal(output.receipt.known.settled, 3);
+  assert.equal(output.optimality, "proved");
+});
+
 test("cycles, duplicate/parallel arrows, exact identities and disconnected topology", () => {
   const input = fixture(); input.edges.push({ from: "d", to: "a", type: "E" }, { from: "a", to: "a", type: "E" }, ...input.edges);
   assert.equal(success(input).rows[0].cost, 4);

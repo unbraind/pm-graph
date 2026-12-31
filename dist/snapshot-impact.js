@@ -163,7 +163,8 @@ export function compareGraphSnapshots(before, after, goal, options = {}) {
     const support = [];
     for (const [index, cone, side] of [[left, cones[0], "before"], [right, cones[1], "after"]]) {
         const facts = new Map();
-        for (const [key, edge] of [...index.evidence].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+        for (const key of [...index.evidence.keys()].sort()) {
+            const edge = index.evidence.get(key); // The key comes from this map.
             if (!spend())
                 return failure;
             if ((!isItem(index) || edge.to !== goal) && !cone.has(edge.to))
