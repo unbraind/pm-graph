@@ -62,10 +62,15 @@ function commandError(message: string, exitCode: number = EXIT_CODE.GENERIC_FAIL
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(__dirname, "..");
 
+/** Keep the original error text, including non-Error values thrown by dependencies. */
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** Preserve host refusal identity and recovery, or add package context and the original cause. */
 function wrapCommandError(err: unknown, prefix: string, exitCode: number = EXIT_CODE.GENERIC_FAILURE): PmCliExpectedError {
   if (isPmCliExpectedError(err)) return err;
-  const msg = err instanceof Error ? err.message : String(err);
+  const msg = errorMessage(err);
   return commandError(`${prefix}: ${msg}`, exitCode, err);
 }
 
@@ -267,7 +272,7 @@ async function loadNeo4j(): Promise<Neo4jApi> {
     });
     if (install.error) throw install.error;
     if (install.status !== 0) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errorMessage(err);
       throw new Error(
         `Neo4j driver is not installed and npm install --omit=dev failed with exit code ${install.status ?? "unknown"}. (${msg})`,
       );
@@ -301,7 +306,7 @@ function resolveNeo4jModule(): Neo4jApi {
  * AuthorizationExpired that are not helpful on their own.
  */
 function neo4jFriendlyError(err: unknown): Error {
-  if (!(err instanceof Error)) return new Error(String(err));
+  if (!(err instanceof Error)) return new Error(errorMessage(err));
 
   const msg = err.message ?? "";
   const code = (err as { code?: string }).code ?? "";
@@ -313,7 +318,8 @@ function neo4jFriendlyError(err: unknown): Error {
     msg.includes("connect ETIMEDOUT") ||
     msg.includes("Failed to connect")
   ) {
-    const uri = process.env.NEO4J_URI ?? "bolt://localhost:7687";
+    const uri = (process.env.NEO4J_URI ?? "bolt://localhost:7687")
+      .replace(/^(\w[\w+.-]*:\/\/)[^/?#]*@/, "$1");
     return new Error(
       `Neo4j is not reachable at ${uri}. Check that Neo4j is running and NEO4J_URI is correct.`,
     );
@@ -480,15 +486,11 @@ function toPlain(value: unknown): unknown {
 
   if (Array.isArray(value)) return value.map(toPlain);
 
-  if (typeof value === "object") {
-    const obj: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      obj[k] = toPlain(v);
-    }
-    return obj;
+  const obj: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value)) {
+    obj[k] = toPlain(v);
   }
-
-  return value;
+  return obj;
 }
 
 /**
@@ -626,61 +628,16 @@ type PmGraphFlags = Partial<Pick<GraphCommandOptions, "direction" | "maxDepth" |
   limit?: number;
 };
 
-/**
- * Invoke the canonical registry-aware graph engine in-process via the SDK's
- * {@link runGraph}, honouring `--path <pm_root>` through `global.path`.
- *
- * This is the same engine that backs `pm graph <subcommand>`; calling it
- * directly rather than spawning `pm` removes the subprocess, the JSON
- * re-parse, and the output-size ceiling that a piped `--json` read imposes —
- * a large workspace could previously exceed the shell-out's buffer and fail
- * the query rather than answer it. It also drops the requirement that a `pm`
- * binary be resolvable on `PATH`, which is not guaranteed for a
- * package-backed extension.
- *
- * Availability is a compile-time guarantee: the engine is imported statically
- * from the declared `@unbrained/pm-cli` peer dependency, so the former
- * `pm graph --help` probe (and its degraded fallback) is no longer meaningful
- * and has been removed.
- *
- * Since pm-cli 2026.8.3 the engine returns `ProjectedGraphResult` — the union
- * of every subcommand envelope intersected with the output-projection
- * declaration. That type is not re-exported from the public `sdk/graph`
- * surface, so the return type here is taken from {@link runGraph} itself via
- * `ReturnType` instead of being re-declared locally, where a hand-maintained
- * copy would drift. Callers narrow the union on the `subcommand` discriminant
- * carried by every envelope, so no cast appears anywhere on this path.
- */
-async function runPmGraph(
-  subcommand: string,
-  id: string | null,
+/** Run the SDK impact engine against the same resolved tracker used for shaping. */
+async function runPmImpact(
+  id: string,
   flags: PmGraphFlags,
-  context: CommandContext,
+  pmRoot: string,
 ): Promise<Awaited<ReturnType<typeof runGraph>>> {
-  const options: GraphCommandOptions = {};
-  if (flags.direction) options.direction = flags.direction;
-  if (flags.maxDepth !== undefined) options.maxDepth = flags.maxDepth;
-  if (flags.limit !== undefined) options.limit = flags.limit;
   try {
-    // The engine resolves its tracker as `resolvePmRoot(process.cwd(), global.path)`.
-    // An in-process call therefore cannot inherit a workspace the way the previous
-    // shell-out did by passing `cwd` to the child, so the tracker root is always
-    // supplied explicitly: the invocation's own `pm_root` when the host provided
-    // one, otherwise the tracker owned by this command's workspace. Omitting it
-    // would silently resolve against the parent process's cwd and report items as
-    // not found.
-    //
-    // Resolution happens inside the try because `resolveImplicitPmRoot` can throw
-    // for a workspace with no discoverable tracker; outside it, that throw would
-    // escape as a raw Error and bypass the expected-error exit-code contract every
-    // other failure path here maintains.
-    const globalOptions: GlobalOptions = {
-      json: true,
-      path: context.pm_root || resolveImplicitPmRoot(getWorkspace(context)),
-    };
-    return await runGraph(subcommand, id ?? undefined, undefined, options, globalOptions);
+    return await runGraph("impact", id, undefined, flags, { json: true, path: pmRoot });
   } catch (err: unknown) {
-    throw wrapCommandError(err, `Failed to run pm graph ${subcommand}`);
+    throw wrapCommandError(err, "Failed to run pm graph impact");
   }
 }
 
@@ -761,23 +718,24 @@ export function graphFromItems(
     relationships.push({ from, to, type, properties });
   };
 
+  // The SDK validates these required fields before it emits ItemMetadata.
   for (const item of items) {
     addNode({
       id: item.id,
-      labels: ["PmItem", item.type ?? "Item"].filter(Boolean),
+      labels: ["PmItem", item.type].filter(Boolean),
       properties: {
         id: item.id,
         title: item.title ?? "",
-        type: item.type ?? "Item",
-        status: item.status ?? "unknown",
-        priority: item.priority ?? null,
+        type: item.type,
+        status: item.status,
+        priority: item.priority,
         tags: item.tags ?? [],
         assignee: item.assignee ?? null,
         sprint: item.sprint ?? null,
         release: item.release ?? null,
         deadline: item.deadline ?? null,
-        created_at: item.created_at ?? null,
-        updated_at: item.updated_at ?? null,
+        created_at: item.created_at,
+        updated_at: item.updated_at,
       },
     });
 
@@ -802,14 +760,10 @@ export function graphFromItems(
       ...((item.dependencies ?? []) as unknown as Array<Record<string, unknown>>),
       ...(depsByItem.get(item.id) ?? []),
     ];
-    const seenDeps = new Set<string>();
     for (const dep of deps) {
       const target = relationshipTarget(dep);
       if (!target) continue;
       const type = relationshipType(dep.type ?? dep.kind ?? dep.relation ?? dep.rel ?? dep.relationship);
-      const key = `${item.id}->${target}:${type}`;
-      if (seenDeps.has(key)) continue;
-      seenDeps.add(key);
       addRelationship(item.id, target, type, { ...dep });
     }
 
@@ -894,16 +848,13 @@ async function fetchItemsViaSdk(pmRoot: string): Promise<ItemMetadata[]> {
  */
 function workspaceFromPmRoot(pmRoot: string): string {
   const normalized = path.resolve(pmRoot);
-  const parts = normalized.split(path.sep);
-  if (parts.length >= 2 && parts[parts.length - 1] === "pm" && parts[parts.length - 2] === ".agents") {
-    return parts.slice(0, -2).join(path.sep) || path.sep;
+  const parent = path.dirname(normalized);
+  const last = path.basename(normalized);
+  if (last === "pm" && path.basename(parent) === ".agents") {
+    return path.dirname(parent);
   }
-  // Custom hidden storage dirs (e.g. `<workspace>/.pm` via --pm-path): treat
-  // the parent as the logical workspace so projectKey doesn't become ".pm".
-  const last = parts[parts.length - 1];
-  if (parts.length >= 2 && last.startsWith(".") && last.length > 1) {
-    return parts.slice(0, -1).join(path.sep) || path.sep;
-  }
+  // Custom hidden storage dirs (e.g. `<workspace>/.pm` via --pm-path).
+  if (last.startsWith(".") && last.length > 1) return parent;
   return normalized;
 }
 
@@ -1068,9 +1019,10 @@ export function parseAnalyticsFlags(args: string[]): AnalyticsFlags {
  * --include-closed and an optional --root/--depth neighborhood). Throws
  * NOT_FOUND when --root cannot be resolved to a unique workspace item id.
  */
-async function shapedAnalyticsGraph(context: CommandContext, flags: AnalyticsFlags, depthNeedsRoot = true): Promise<{ graph: Graph; known: ReadonlySet<string> }> {
+async function shapedAnalyticsGraph(context: CommandContext, flags: AnalyticsFlags, depthNeedsRoot = true): Promise<{ graph: Graph; known: ReadonlySet<string>; pmRoot: string }> {
   if (depthNeedsRoot && flags.depth !== undefined && !flags.root) throw commandError("--depth requires --root.", EXIT_CODE.USAGE);
-  const { graph: full, finished } = await loadShapeable(resolvePmRootForContext(context));
+  const pmRoot = resolvePmRootForContext(context);
+  const { graph: full, finished } = await loadShapeable(pmRoot);
   const resolvedRoot = flags.root
     ? resolveItemIdOrThrow([...itemNodeIds(full)].sort(), flags.root, "--root node").resolved
     : undefined;
@@ -1084,7 +1036,7 @@ async function shapedAnalyticsGraph(context: CommandContext, flags: AnalyticsFla
     depth: flags.depth,
     filter: flags.filter,
   });
-  return { graph, known: new Set(itemNodeIds(full)) };
+  return { graph, known: itemNodeIds(full), pmRoot };
 }
 
 // ---------------------------------------------------------------------------
@@ -1420,7 +1372,7 @@ function renderJsonGraph(graph: Graph): string {
       },
       nodes: graph.nodes.map((node) => ({
         id: node.id,
-        label: typeof node.properties.title === "string" ? node.properties.title : node.id,
+        label: node.properties.title, // All export nodes get a title in graphFromItems.
         labels: node.labels,
         metadata: node.properties,
       })),
@@ -1658,23 +1610,12 @@ function buildAdjacency(edges: StructuralEdge[]): Map<string, string[]> {
  * Detect all elementary directed cycles among structural edges using an
  * iterative DFS with a recursion stack. Returns each cycle as an ordered id
  * path whose first and last ids are equal (e.g. [E, F, E]). Cycles are
- * de-duplicated by their canonical rotation so A->B->A and B->A->B collapse.
+ * emitted only from their smallest id so A->B->A and B->A->B collapse.
  */
 export function findCycles(nodes: string[], edges: StructuralEdge[]): string[][] {
   const adjacency = buildAdjacency(edges);
   const cycles: string[][] = [];
   const seenCanonical = new Set<string>();
-
-  const canonical = (cycle: string[]): string => {
-    // cycle excludes the repeated closing node; rotate to start at min id.
-    const core = cycle.slice(0, -1);
-    let minIdx = 0;
-    for (let i = 1; i < core.length; i++) {
-      if (core[i] < core[minIdx]) minIdx = i;
-    }
-    const rotated = [...core.slice(minIdx), ...core.slice(0, minIdx)];
-    return rotated.join("->");
-  };
 
   for (const start of nodes) {
     // Iterative DFS carrying the current path; detect back-edges to a node
@@ -1688,7 +1629,7 @@ export function findCycles(nodes: string[], edges: StructuralEdge[]): string[][]
         if (next === start && currentPath.length >= 1) {
           // Closed a cycle back to the start node.
           const cycle = [...currentPath, start];
-          const key = canonical(cycle);
+          const key = JSON.stringify(cycle); // The walk never visits an id smaller than start.
           if (!seenCanonical.has(key)) {
             seenCanonical.add(key);
             cycles.push(cycle);
@@ -1824,7 +1765,7 @@ export function topoSort(
     order.push(id);
     let inserted = false;
     for (const dep of dependents.get(id) ?? []) {
-      const left = (remaining.get(dep) ?? 0) - 1;
+      const left = remaining.get(dep)! - 1; // Every dependent passed the nodeSet check above.
       remaining.set(dep, left);
       if (left === 0) {
         // Insert keeping the ready queue sorted for deterministic output.
@@ -2282,15 +2223,9 @@ function readNumberProperty(
   return unwrapNeo4jInteger(properties[key]);
 }
 
-function itemTitle(node: GraphNode | undefined, fallbackId: string): string {
-  if (!node) return fallbackId;
+function itemTitle(node: GraphNode): string {
   const title = readStringProperty(node.properties, "title");
   return title ?? node.id;
-}
-
-function itemStatus(node: GraphNode | undefined): string | null {
-  if (!node) return null;
-  return readStringProperty(node.properties, "status");
 }
 
 /**
@@ -2313,14 +2248,16 @@ function itemNodeMap(graph: Graph): Map<string, GraphNode> {
  * from the item, and cycle participation.
  */
 export function explainItem(graph: Graph, id: string): ExplainReport | null {
-  const items = [...itemNodeIds(graph)].sort();
-  if (!items.includes(id)) return null;
-
-  const edges = structuralEdges(graph);
   const nodesById = itemNodeMap(graph);
   const node = nodesById.get(id);
-  if (!node) return null;
+  return node ? explainKnownItem(graph, nodesById, node) : null;
+}
 
+/** Explain an item already resolved from the graph's item node map. */
+function explainKnownItem(graph: Graph, nodesById: ReadonlyMap<string, GraphNode>, node: GraphNode): ExplainReport {
+  const id = node.id;
+  const items = [...nodesById.keys()].sort();
+  const edges = structuralEdges(graph);
   const blockerTypes = new Map<string, Set<string>>();
   const dependentTypes = new Map<string, Set<string>>();
   for (const edge of edges) {
@@ -2335,12 +2272,16 @@ export function explainItem(graph: Graph, id: string): ExplainReport | null {
   const mapNeighbors = (index: Map<string, Set<string>>): ExplainNeighbor[] =>
     [...index.entries()]
       .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([neighborId, types]) => ({
-        id: neighborId,
-        title: itemTitle(nodesById.get(neighborId), neighborId),
-        status: itemStatus(nodesById.get(neighborId)),
-        relationTypes: [...types].sort(),
-      }));
+      .map(([neighborId, types]) => {
+        // structuralEdges keeps only endpoints present as item nodes.
+        const neighbor = nodesById.get(neighborId)!;
+        return {
+          id: neighborId,
+          title: itemTitle(neighbor),
+          status: readStringProperty(neighbor.properties, "status"),
+          relationTypes: [...types].sort(),
+        };
+      });
 
   const order = structuralEdges(orderGraph(graph));
   const depths = dependencyDepths(items, order);
@@ -2350,7 +2291,7 @@ export function explainItem(graph: Graph, id: string): ExplainReport | null {
     id,
     item: {
       id: node.id,
-      title: itemTitle(node, id),
+      title: itemTitle(node),
       type: readStringProperty(node.properties, "type") ?? "Item",
       status: readStringProperty(node.properties, "status") ?? "unknown",
       priority: readNumberProperty(node.properties, "priority"),
@@ -2362,7 +2303,7 @@ export function explainItem(graph: Graph, id: string): ExplainReport | null {
     blockers: mapNeighbors(blockerTypes),
     dependents: mapNeighbors(dependentTypes),
     transitiveDependents: reverseReachable(edges, id),
-    dependencyDepth: depths.get(id) ?? 0,
+    dependencyDepth: depths.get(id)!, // dependencyDepths initializes every id in items.
     criticalChainFromItem: longestChain([id], order),
     inCycle: cycles.length > 0,
     cycleCount: cycles.length,
@@ -2391,7 +2332,7 @@ function sharedPrefixLength(a: string, b: string): number {
  * the intended id while a one-character clash does not flood the results.
  * Survivors are ranked: exact `startsWith` first, then substring includes, then
  * the longest shared prefix, then alphabetical, and truncated to `limit`.
- * Returns an empty array for a blank query.
+ * Called after exact and prefix resolution has failed.
  *
  * @param itemIds - Known item ids to search.
  * @param input - The operator's (possibly misspelled) input.
@@ -2400,7 +2341,6 @@ function sharedPrefixLength(a: string, b: string): number {
  */
 function suggestItemIds(itemIds: string[], input: string, limit: number = 5): string[] {
   const query = input.trim().toLowerCase();
-  if (!query) return [];
   return itemIds
     .map((id) => {
       const value = id.toLowerCase();
@@ -2504,27 +2444,17 @@ export function analyzeGraph(graph: Graph, topN: number = 10): AnalyzeReport {
   const items = [...itemNodeIds(graph)].sort();
   const edges = structuralEdges(graph);
 
-  const inDegree = new Map<string, number>();
-  const outDegree = new Map<string, number>();
-  for (const id of items) {
-    inDegree.set(id, 0);
-    outDegree.set(id, 0);
-  }
+  const degrees = new Map(items.map((id) => [id, { id, inDegree: 0, outDegree: 0 }]));
   for (const e of edges) {
-    outDegree.set(e.from, (outDegree.get(e.from) ?? 0) + 1);
-    inDegree.set(e.to, (inDegree.get(e.to) ?? 0) + 1);
+    // structuralEdges only returns item endpoints, all initialized above.
+    degrees.get(e.from)!.outDegree++;
+    degrees.get(e.to)!.inDegree++;
   }
 
-  // Orphans: no structural edges at all (no in, no out).
-  const orphans = items.filter((id) => (inDegree.get(id) ?? 0) === 0 && (outDegree.get(id) ?? 0) === 0);
-  // Roots: have outgoing/incoming structure but no INCOMING dependency edge.
-  const roots = items.filter(
-    (id) => (inDegree.get(id) ?? 0) === 0 && (outDegree.get(id) ?? 0) > 0,
-  );
-  // Leaves: have incoming structure but no outgoing dependency edge.
-  const leaves = items.filter(
-    (id) => (outDegree.get(id) ?? 0) === 0 && (inDegree.get(id) ?? 0) > 0,
-  );
+  const itemDegrees = [...degrees.values()];
+  const orphans = itemDegrees.filter(({ inDegree, outDegree }) => inDegree === 0 && outDegree === 0).map(({ id }) => id);
+  const roots = itemDegrees.filter(({ inDegree, outDegree }) => inDegree === 0 && outDegree > 0).map(({ id }) => id);
+  const leaves = itemDegrees.filter(({ inDegree, outDegree }) => outDegree === 0 && inDegree > 0).map(({ id }) => id);
 
   const order = structuralEdges(orderGraph(graph));
   const cycles = findCycles(items, order);
@@ -2534,8 +2464,8 @@ export function analyzeGraph(graph: Graph, topN: number = 10): AnalyzeReport {
   const undirected = new Map<string, Set<string>>();
   for (const id of items) undirected.set(id, new Set());
   for (const e of edges) {
-    undirected.get(e.from)?.add(e.to);
-    undirected.get(e.to)?.add(e.from);
+    undirected.get(e.from)!.add(e.to);
+    undirected.get(e.to)!.add(e.from);
   }
   const visited = new Set<string>();
   let components = 0;
@@ -2546,7 +2476,7 @@ export function analyzeGraph(graph: Graph, topN: number = 10): AnalyzeReport {
     visited.add(id);
     while (queue.length > 0) {
       const cur = queue.shift()!;
-      for (const next of undirected.get(cur) ?? []) {
+      for (const next of undirected.get(cur)!) {
         if (!visited.has(next)) {
           visited.add(next);
           queue.push(next);
@@ -2560,13 +2490,8 @@ export function analyzeGraph(graph: Graph, topN: number = 10): AnalyzeReport {
     edges.some((e) => e.from === id && (e.type === "BLOCKED_BY" || e.type === "BLOCKS")),
   );
 
-  const topDegreeCentrality = items
-    .map((id) => ({
-      id,
-      degree: (inDegree.get(id) ?? 0) + (outDegree.get(id) ?? 0),
-      inDegree: inDegree.get(id) ?? 0,
-      outDegree: outDegree.get(id) ?? 0,
-    }))
+  const topDegreeCentrality = itemDegrees
+    .map((entry) => ({ ...entry, degree: entry.inDegree + entry.outDegree }))
     .filter((d) => d.degree > 0)
     .sort((a, b) => b.degree - a.degree || a.id.localeCompare(b.id))
     .slice(0, topN);
@@ -2574,8 +2499,8 @@ export function analyzeGraph(graph: Graph, topN: number = 10): AnalyzeReport {
   // Dependency depth per item: longest directed path of order edges starting at the
   // item (distance to a leaf). maxDepth is the depth of the critical path.
   const depths = dependencyDepths(items, order);
-  const depthByItem = items
-    .map((id) => ({ id, depth: depths.get(id) ?? 0 }))
+  const depthByItem = [...depths]
+    .map(([id, depth]) => ({ id, depth }))
     .sort((a, b) => b.depth - a.depth || a.id.localeCompare(b.id));
   const maxDepth = depthByItem.reduce((max, d) => (d.depth > max ? d.depth : max), 0);
   const connectors = criticalConnectors(items, edges);
@@ -3617,11 +3542,9 @@ export function activate(host: ExtensionApi): void {
       const { edges, items } = await loadShapedAnalytics(context);
       const { order, cycleNodes } = topoSort(items, edges);
       if (cycleNodes.length > 0) {
-        // Surface the actual cycle path(s) among the unresolved nodes for context.
+        // Each unresolved node still has an unresolved prerequisite, so following prerequisites finds a cycle.
         const cycles = findCycles(cycleNodes, edges);
-        const detail = cycles.length > 0
-          ? cycles.map((c) => c.join(" -> ")).join("; ")
-          : cycleNodes.join(", ");
+        const detail = cycles.map((c) => c.join(" -> ")).join("; ");
         throw commandError(
           `Cannot produce a topological order: ${cycleNodes.length} item(s) are involved in a dependency cycle (${detail}). Resolved prefix: ${order.length} item(s).`,
           EXIT_CODE.GENERIC_FAILURE,
@@ -3672,7 +3595,7 @@ export function activate(host: ExtensionApi): void {
       const canonicalDirection = mapImpactDirection(rawDirection);
       const logicalDirection: "downstream" | "upstream" | "both" =
         canonicalDirection === "both" ? "both" : canonicalDirection === "incoming" ? "downstream" : "upstream";
-      const { graph, known } = await shapedAnalyticsGraph(context, flags, false);
+      const { graph, known, pmRoot } = await shapedAnalyticsGraph(context, flags, false);
       const itemIds = [...itemNodeIds(graph)].sort();
       const resolvedId = resolveItemIdOrThrow(itemIds, id, "Item", known, logicalDirection === "downstream").resolved;
       const edges = structuralEdges(graph);
@@ -3687,7 +3610,7 @@ export function activate(host: ExtensionApi): void {
         const pmGraphFlags: PmGraphFlags = { direction: canonicalDirection };
         if (flags.depth !== undefined) pmGraphFlags.maxDepth = flags.depth;
         if (flags.limit !== undefined) pmGraphFlags.limit = flags.limit;
-        const result = await runPmGraph("impact", resolvedId, pmGraphFlags, context);
+        const result = await runPmImpact(resolvedId, pmGraphFlags, pmRoot);
         // runGraph returns the projected union of every subcommand envelope.
         // This call site only ever asks for "impact", so checking the
         // subcommand discriminant narrows the union to the impact projection
@@ -3802,15 +3725,10 @@ export function activate(host: ExtensionApi): void {
         includeClosed: flags.includeClosed,
         filter: flags.filter,
       });
-      const resolvedId = resolveItemIdOrThrow([...itemNodeIds(graph)].sort(), id, "Item", new Set(itemNodeIds(full))).resolved;
-      const report = explainItem(graph, resolvedId);
-      if (!report) {
-        throw commandError(
-          `Item "${resolvedId}" was not found in the workspace graph.`,
-          EXIT_CODE.NOT_FOUND,
-        );
-      }
-      return { ok: true, ...report };
+      const nodes = itemNodeMap(graph);
+      const resolvedId = resolveItemIdOrThrow([...nodes.keys()], id, "Item", itemNodeIds(full)).resolved;
+      // The resolver only returns ids drawn from the keys passed above.
+      return { ok: true, ...explainKnownItem(graph, nodes, nodes.get(resolvedId)!) };
     },
   });
 

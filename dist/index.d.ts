@@ -194,7 +194,7 @@ type StructuralEdge = {
  * Detect all elementary directed cycles among structural edges using an
  * iterative DFS with a recursion stack. Returns each cycle as an ordered id
  * path whose first and last ids are equal (e.g. [E, F, E]). Cycles are
- * de-duplicated by their canonical rotation so A->B->A and B->A->B collapse.
+ * emitted only from their smallest id so A->B->A and B->A->B collapse.
  */
 export declare function findCycles(nodes: string[], edges: StructuralEdge[]): string[][];
 /**
