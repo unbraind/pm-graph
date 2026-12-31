@@ -300,7 +300,7 @@ function resolveNeo4jModule(): Neo4jApi {
   return ((mod as { readonly default?: Neo4jApi }).default ?? mod) as Neo4jApi;
 }
 
-/** Keep credentials out of driver errors and diagnostics. Neo4j authenticates using the separate token. */
+/** Remove URI credentials before the driver can include the address in diagnostics. */
 function redactNeo4jUri(uri: string): string {
   return uri.replace(/^(\s*\w[\w+.-]*:\/\/)[^/?#]*@/, "$1");
 }
@@ -689,14 +689,14 @@ function facetNodeId(kind: string, value: string): string {
  * not already a node — is materialized as an `ExternalPmItem` so the graph
  * never dangles a half-edge.
  *
- * @param items - pm item metadata to project.
+ * @param items - Native SDK items or captured metadata with an item id.
  * @param workspace - Workspace path, recorded on the returned graph.
  * @param depsByItem - Extra dependency records keyed by item id.
  * @param options - Set includeFacets to false for an item-only graph with unambiguous missing-item endpoints.
  * @returns The shaped graph with project metadata.
  */
 export function graphFromItems(
-  items: readonly ItemMetadata[],
+  items: readonly (Pick<ItemMetadata, "id"> & Partial<ItemMetadata>)[],
   workspace: string,
   depsByItem: Map<string, Array<Record<string, unknown>>>,
   options: { includeFacets?: boolean } = {},
@@ -724,24 +724,24 @@ export function graphFromItems(
     relationships.push({ from, to, type, properties });
   };
 
-  // The SDK validates these required fields before it emits ItemMetadata.
+  // Captured projections can omit fields that the SDK supplies for native items.
   for (const item of items) {
     addNode({
       id: item.id,
-      labels: ["PmItem", item.type].filter(Boolean),
+      labels: ["PmItem", item.type ?? "Item"].filter(Boolean),
       properties: {
         id: item.id,
         title: item.title ?? "",
-        type: item.type,
-        status: item.status,
-        priority: item.priority,
+        type: item.type ?? "Item",
+        status: item.status ?? "unknown",
+        priority: item.priority ?? null,
         tags: item.tags ?? [],
         assignee: item.assignee ?? null,
         sprint: item.sprint ?? null,
         release: item.release ?? null,
         deadline: item.deadline ?? null,
-        created_at: item.created_at,
-        updated_at: item.updated_at,
+        created_at: item.created_at ?? null,
+        updated_at: item.updated_at ?? null,
       },
     });
 

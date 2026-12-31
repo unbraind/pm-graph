@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import test from "node:test";
 import { durableGraphCachePath, resetWorkspaceGraphCache, runGraph, type DurableGraphCacheEnvelope } from "@unbrained/pm-cli/sdk/graph";
 import { locateItem, readSettings, resolveItemTypeRegistry } from "@unbrained/pm-cli/sdk";
@@ -28,6 +29,19 @@ test("graph projection preserves legacy dependency spellings and ignores blank t
     ["relation", "BLOCKS"], ["rel", "DEPENDS_ON"], ["relationship", "BLOCKED_BY"],
     ["untyped", "RELATES_TO"], ["type:task", "HAS_TYPE"], ["status:open", "HAS_STATUS"], ["tag:kept", "TAGGED_WITH"],
   ]);
+});
+
+test("partial captured items retain the graph metadata keys and defaults", async (t) => {
+  const { ws, pmRoot, client } = scopedFixture(t);
+  const id = await seed(client, "capture");
+  const metadata = await authoritative(pmRoot, id);
+  const graph = graphFromItems([{ id, title: metadata.title }], ws, new Map());
+  const [node] = JSON.parse(JSON.stringify(graph.nodes)) as Graph["nodes"];
+  assert.deepEqual(node.labels, ["PmItem", "Item"]);
+  assert.deepEqual(node.properties, {
+    id, title: metadata.title, type: "Item", status: "unknown", priority: null,
+    tags: [], assignee: null, sprint: null, release: null, deadline: null, created_at: null, updated_at: null,
+  });
 });
 
 test("analytics reject invalid equals values, and export handles a separated repeatable filter", async (t) => {
@@ -91,11 +105,14 @@ test("analytics reports the omitted count for an ambiguous legacy item prefix", 
 test("case-insensitive lookup refuses a collision between older stored item IDs", async (t) => {
   const { pmRoot, client } = scopedFixture(t);
   const id = await seed(client, "mixed");
-  const other = await seed(client, "other");
+  const other = await seed(client, "other", "Issue");
   const settings = await readSettings(pmRoot);
   const registry = resolveItemTypeRegistry(settings);
   const stored = await locateItem(pmRoot, other, undefined, settings.item_format, registry.type_to_folder);
-  assert.ok(stored);
+  const task = await locateItem(pmRoot, id, undefined, settings.item_format, registry.type_to_folder);
+  assert.ok(stored && task);
+  // Different directories keep physically distinct variants even on case-folding volumes.
+  assert.notEqual(dirname(stored.itemPath), dirname(task.itemPath));
   const colliding = id.toUpperCase();
   const body = readFileSync(stored.itemPath, "utf8").replace(other, colliding);
   writeFileSync(stored.itemPath.replace(other, colliding), body);
