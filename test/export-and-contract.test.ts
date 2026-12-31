@@ -257,6 +257,9 @@ test("graph-export writes the JSON graph to the positional file", { skip: !pmAva
     assert.ok(exported.graph.nodes.some((node) => node.id === id));
     const receipt = JSON.parse(result.stdout) as { file: string };
     assert.equal(realpathSync(receipt.file), realpathSync(file));
+    const spaced = pm(ws, ["graph-export", "export", " adapter.json", "--json"]);
+    assert.equal(spaced.status, 0, spaced.stderr);
+    assert.deepEqual(readdirSync(ws).filter((name) => name.endsWith("adapter.json")).sort(), [" adapter.json", "adapter.json"], "a space belongs to the name");
   } finally {
     rmSync(ws, { recursive: true, force: true });
   }

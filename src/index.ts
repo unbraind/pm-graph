@@ -3810,7 +3810,7 @@ export function activate(host: ExtensionApi): void {
     const output = renderExport(format, graph);
 
     const rawOutput = readExportOption(options, "output") ?? ctx.args?.[0];
-    const outputPath = typeof rawOutput === "string" && rawOutput.trim().length > 0 ? rawOutput.trim() : undefined;
+    const outputPath = typeof rawOutput === "string" && rawOutput.trim().length > 0 ? rawOutput : undefined;
     if (rawOutput !== undefined && outputPath === undefined) {
       throw commandError("--output requires a file path.", EXIT_CODE.USAGE);
     }

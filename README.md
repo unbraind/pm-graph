@@ -70,7 +70,7 @@ pm pm-graph export --format dot --root demo-build --depth 2
 pm pm-graph export --format dot --filter type=Task --filter status=open,in_progress
 ```
 
-The first command shows only tags. The second shows everything within two steps of `demo-build`, in both directions. The
+The first command keeps only the connections to tags; the items stay in the picture. The second shows everything within two steps of `demo-build`, in both directions. The
 third shows tasks that are open or in progress.
 
 | Flag | Values | Default | Description |
@@ -101,7 +101,7 @@ pm pm-graph cypher --json
 The `graph-export` adapter uses pm's exporter registry and writes JSON Graph by default.
 
 ```bash
-pm graph-export export adapter.json --json
+pm graph-export export --output adapter.json --json
 ```
 
 The adapter was renamed from `graph` when pm added its built-in `pm graph` commands. Use `pm pm-graph export` for format and shaping flags or raw stdout ([pm-cli#574](https://github.com/unbraind/pm-cli/issues/574)).
