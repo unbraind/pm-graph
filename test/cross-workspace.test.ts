@@ -2,7 +2,7 @@ import { testTime } from "./support/time.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
@@ -156,6 +156,8 @@ test("command validates bounded manifests and flag syntax without reading source
     writeFileSync(join(ws, "input.json"), JSON.stringify({ scopes: [{ key: "a", pmRoot: "absent" }], consent: [] }));
     const parsed = await command({ cwd: ws, args: ["input.json", "--limit", "1", "--offset", "1", "--json"] }) as ProjectionResult;
     assert.equal(parsed.refusal?.code, "NO_READABLE_SCOPE");
+    const withoutCwd = await command({ args: [relative(process.cwd(), join(ws, "input.json"))] }) as ProjectionResult;
+    assert.equal(withoutCwd.refusal?.code, "NO_READABLE_SCOPE");
     const help = await command({ args: ["--help"] }) as { usage: string };
     assert.match(help.usage, /project/);
     assert.match(JSON.stringify(await command({ args: ["-h"] })), /manifest/);
