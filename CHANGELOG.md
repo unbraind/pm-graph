@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Keep the coverage gate test green on Node 26.15.1 ([pm-graph-node-26-15-1](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/tasks/pm-graph-node-26-15-1.toon))
+
+### Dependencies
+
+- Bump pm-brand ([#309](https://github.com/unbraind/pm-graph/pull/309))
+
 ## 2026.12.31 - 2026-12-31
 
 ### Dependencies
