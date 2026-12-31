@@ -2,11 +2,13 @@ id: pm-graph-fjfn
 title: Make source-quality and exact 100/100/100 coverage gates fail closed repo-wide
 description: "The current coverage gate measures src only at 81/77/88 and the repository lacks mandatory fail-closed lint, docstring-coverage, and duplication gates. This independently blocks production/publication readiness beyond the compatibility tranche."
 type: Issue
-status: open
+status: in_progress
 priority: 0
 tags[4]: coverage,docstrings,quality,release-blocker
 created_at: "2026-08-07T18:45:28.584Z"
-updated_at: "2026-12-31T03:39:04.161Z"
+updated_at: "2026-12-31T03:51:30.628Z"
+assignee: codex-agent
+claim_principal: codex-agent
 author: codex
 estimated_minutes: 480
 acceptance_criteria: "Every executable authored TypeScript file is enumerated or discovered fail-closed; Coverage is exactly 100/100/100 with behavior-driven tests; Docstring, lint, duplication, and anti-cheat checks are mandatory in release:check and CI"
@@ -18,7 +20,7 @@ expected_result: "All authored runtime source and scripts are governed by exact 
 actual_result: "coverageGate.sources contains only src with thresholds 81/77/88; no mandatory docstring, lint, or duplication gates are present."
 component: quality-gates
 customer_impact: "Regressions or undocumented behavior could pass release checks, so the package cannot honestly be called production or publication ready."
-comments[29]{created_at,author,text}:
+comments[31]{created_at,author,text}:
   "2026-10-16T06:29:09.692Z",codex-agent,"Baseline main be385d3: auditing source discovery, mandatory quality gates and runtime coverage rejection paths. Will add executable failure probes and preserve or raise all existing thresholds; the separate 6zil item records any remaining measured coverage gap."
   "2026-10-16T06:34:42.335Z",codex-agent,"Failure probes exposed two Node runner edge cases: an empty skipped suite has skipped=0 in the aggregate counters; a file with no declared tests counts as one passing file test. Added a dedicated machine-readable completion reporter to require real declared tests per selected file and reject skipped/TODO suite events. Coverage now inventories the repository independently of the configured source list, includes executable scripts and root modules, rejects source omissions and empty patterns, and detects type-only modules by native erasable emit without runtime ignore entries."
   "2026-10-16T06:43:34.999Z",codex-agent,"Behavioral revert proof: removing only runCoverageGate completion validation produces three assertion failures (empty skipped suite, empty TODO suite, zero-test file); restoring it passes all 15 focused tests. Reverting only its repository inventory to configured-source selection produces one failure for omitted root/script modules. Existing presence rejection of an unloaded module and nonexistent configured path is preserved. Linked pm test --run --progress passes; test-result tracking is disabled by existing policy, so its receipt is recorded here without changing that policy."
@@ -48,7 +50,9 @@ comments[29]{created_at,author,text}:
   "2026-12-31T02:41:09.960Z",codex-agent,"Raw measurement completed in 1016 seconds with gate=0 and 874 raw files. It reported 35 files and 16 uncovered ranges, all in scripts. No src ranges remain. Deferring the script ranges to pm-graph-script-coverage-gaps. The PM-linked index test passed six cases, the existing coverage regression file passed 26 cases, and 57 distinct behavioral mutations failed as expected. Test typecheck, lint, duplication and docstring gates passed."
   "2026-12-31T02:48:33.420Z",codex-agent,"The installed Neo4j driver ignores URI user information for authentication and can print the URI when it rejects a routing query. Strip user information before calling the driver and when formatting the connection error. A real-driver test with a leading-space URI retained the invalid routing query reason, and failed on the behavioral revert because the fixture credentials appeared."
   "2026-12-31T03:38:59.726Z",codex-agent,"Final source commit 48efbd7 passed npm run release:check and bun run release:check in the CI quick tier, each with 473 tests passed and zero failures or skips. Final raw measurement reported gate=0 in 1053 seconds, 875 raw files, and 35 files with 16 script gaps and zero src gaps. The routing-query redaction raised the total to 58 behavioral revert proofs. PR https://github.com/unbraind/pm-graph/pull/307 and follow-up pm-graph-script-coverage-gaps hold the delivery and remaining script scope."
-files[26]:
+  "2026-12-31T03:47:34.885Z",codex-agent,"Review confirmed that the public graph builder receives partial records from the existing Triplicate fixture, and that the case-collision fixture and POSIX inline environment assignments were not portable. Restore the legacy defaults, use different item folders for the case variants, and link Node commands with a portable telemetry preload. Add a native SDK multi-page history test for both page readers."
+  "2026-12-31T03:51:30.628Z",codex-agent,"Review thread 5105784898: replaced shell-specific assignments in all three test links with a Node preload that disables telemetry before the scratch tracker starts. The pinned pm test runner executed the portable index command with seven passing tests and the refresh command with one passing test."
+files[27]:
   - path: .github/workflows/ci.yml
     scope: project
     note: Existing Windows job exercises real coverage glob and receipts
@@ -104,6 +108,8 @@ files[26]:
     scope: project
   - path: test/snapshot-impact-command.test.ts
     scope: project
+  - path: test/support/disable-telemetry.ts
+    scope: project
 tests[5]:
   - command: node --test test/coverage-gate.test.ts
     scope: project
@@ -119,26 +125,26 @@ tests[5]:
       created_at: "2026-10-16T08:01:54.692Z"
       source_kind: local_mutation
       source_ref: fix/gates-and-backlog
-  - command: PM_TELEMETRY_DISABLED=1 PM_SENTRY_DISABLED=1 node --test --test-concurrency=2 test/index-raw-coverage.test.ts
+  - command: node --import ./test/support/disable-telemetry.ts --test --test-concurrency=2 test/index-raw-coverage.test.ts
     scope: project
     provenance:
       author: codex-agent
-      created_at: "2026-12-31T02:04:02.547Z"
+      created_at: "2026-12-31T03:49:53.148Z"
       source_kind: local_mutation
       source_ref: test/hidden-coverage-gaps
-  - command: PM_TELEMETRY_DISABLED=1 PM_SENTRY_DISABLED=1 node --test --test-concurrency=2 test/event-projection-raw-coverage.test.ts
+  - command: node --import ./test/support/disable-telemetry.ts --test --test-concurrency=2 test/event-projection-raw-coverage.test.ts
     scope: project
     timeout_seconds: 420
     provenance:
       author: codex-agent
-      created_at: "2026-12-31T02:13:21.033Z"
+      created_at: "2026-12-31T03:49:58.322Z"
       source_kind: local_mutation
       source_ref: test/hidden-coverage-gaps
-  - command: PM_TELEMETRY_DISABLED=1 PM_SENTRY_DISABLED=1 node --test --test-concurrency=2 test/event-projection-command-coverage.test.ts
+  - command: node --import ./test/support/disable-telemetry.ts --test --test-concurrency=2 test/event-projection-command-coverage.test.ts
     scope: project
     provenance:
       author: codex-agent
-      created_at: "2026-12-31T02:13:27.059Z"
+      created_at: "2026-12-31T03:50:03.907Z"
       source_kind: local_mutation
       source_ref: test/hidden-coverage-gaps
 docs[2]:
