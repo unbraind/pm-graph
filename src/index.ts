@@ -2491,7 +2491,7 @@ export function analyzeGraph(graph: Graph, topN: number = 10): AnalyzeReport {
   );
 
   const topDegreeCentrality = itemDegrees
-    .map((entry) => ({ ...entry, degree: entry.inDegree + entry.outDegree }))
+    .map(({ id, inDegree, outDegree }) => ({ id, degree: inDegree + outDegree, inDegree, outDegree }))
     .filter((d) => d.degree > 0)
     .sort((a, b) => b.degree - a.degree || a.id.localeCompare(b.id))
     .slice(0, topN);

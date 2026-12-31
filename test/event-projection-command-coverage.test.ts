@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import test from "node:test";
 import type { CommandContext, EventProjectionReceipt } from "../src/index.ts";
-import { fixture, seed } from "./event-projection-helpers.ts";
+import { scopedFixture, seed } from "./event-projection-helpers.ts";
 import { collectHandlers } from "./helpers.ts";
 
 test("refresh command resolves relative files, pages stored work, and rejects receipt write flags", async (t) => {
-  const { ws, pmRoot, stateFile, client } = fixture();
-  t.after(() => rmSync(ws, { recursive: true, force: true }));
+  const { ws, pmRoot, stateFile, client } = scopedFixture(t);
   await seed(client, "first");
   await seed(client, "second");
   const checkpoint = relative(process.cwd(), stateFile);

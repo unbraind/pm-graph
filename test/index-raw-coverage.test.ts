@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import { durableGraphCachePath, resetWorkspaceGraphCache, runGraph, type DurableGraphCacheEnvelope } from "@unbrained/pm-cli/sdk/graph";
 import { locateItem, readSettings, resolveItemTypeRegistry } from "@unbrained/pm-cli/sdk";
 import { graphFromItems, parseAnalyticsFlags, type Graph } from "../src/index.ts";
-import { authoritative, fixture, seed } from "./event-projection-helpers.ts";
+import { authoritative, scopedFixture, seed } from "./event-projection-helpers.ts";
 import { collectHandlers } from "./helpers.ts";
 
 test("graph projection preserves legacy dependency spellings and ignores blank tags", async (t) => {
-  const { ws, pmRoot, client } = fixture();
-  t.after(() => rmSync(ws, { recursive: true, force: true }));
+  const { ws, pmRoot, client } = scopedFixture(t);
   const id = await seed(client, "legacy");
   const source = await authoritative(pmRoot, id);
   const oldKey = process.env.PM_GRAPH_PROJECT_KEY;
@@ -39,8 +38,7 @@ test("analytics reject invalid equals values, and export handles a separated rep
     assert.throws(() => parseAnalyticsFlags([...args]), expected);
   }
 
-  const { ws, pmRoot, client } = fixture();
-  t.after(() => rmSync(ws, { recursive: true, force: true }));
+  const { pmRoot, client } = scopedFixture(t);
   const task = await seed(client, "selected");
   await seed(client, "other", "Issue");
   const handlers = await collectHandlers();
@@ -51,8 +49,8 @@ test("analytics reject invalid equals values, and export handles a separated rep
 });
 
 test("impact handles cached envelopes from the real SDK", async (t) => {
-  const { ws, pmRoot, client } = fixture();
-  t.after(() => { resetWorkspaceGraphCache(); rmSync(ws, { recursive: true, force: true }); });
+  const { pmRoot, client } = scopedFixture(t);
+  t.after(resetWorkspaceGraphCache);
   const id = await seed(client, "impact");
   const path = durableGraphCachePath(pmRoot);
   await runGraph("index", undefined, undefined, { rebuild: true }, { path: pmRoot });
@@ -66,20 +64,20 @@ test("impact handles cached envelopes from the real SDK", async (t) => {
   const { cost, ...cached } = original;
   assert.ok(cost);
 
-  cache.results[key] = cached;
-  writeFileSync(path, JSON.stringify(cache));
-  resetWorkspaceGraphCache();
+  /** Replace one result while retaining the SDK's fingerprint and cache key. */
+  const writeResult = (result: Record<string, unknown>) => {
+    writeFileSync(path, JSON.stringify({ ...cache, results: { ...cache.results, [key]: result } }));
+    resetWorkspaceGraphCache();
+  };
+  writeResult(cached);
   assert.equal((await invoke()).cost, null);
 
-  cache.results[key] = { ...original, subcommand: "paths" };
-  writeFileSync(path, JSON.stringify(cache));
-  resetWorkspaceGraphCache();
+  writeResult({ ...original, subcommand: "paths" });
   await assert.rejects(invoke, /impact returned a "paths" result envelope/);
 });
 
 test("analytics reports the omitted count for an ambiguous legacy item prefix", async (t) => {
-  const { ws, pmRoot, client } = fixture();
-  t.after(() => rmSync(ws, { recursive: true, force: true }));
+  const { pmRoot, client } = scopedFixture(t);
   const ids: string[] = [];
   for (const suffix of ["a", "b", "c", "d", "e", "f"]) ids.push(await seed(client, `shared-${suffix}`));
   const run = (await collectHandlers()).get("pm-graph explain")!;
@@ -91,8 +89,7 @@ test("analytics reports the omitted count for an ambiguous legacy item prefix", 
 });
 
 test("case-insensitive lookup refuses a collision between older stored item IDs", async (t) => {
-  const { ws, pmRoot, client } = fixture();
-  t.after(() => rmSync(ws, { recursive: true, force: true }));
+  const { pmRoot, client } = scopedFixture(t);
   const id = await seed(client, "mixed");
   const other = await seed(client, "other");
   const settings = await readSettings(pmRoot);

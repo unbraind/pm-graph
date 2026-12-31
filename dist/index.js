@@ -2076,7 +2076,7 @@ export function analyzeGraph(graph, topN = 10) {
     // BLOCKS is now oriented item-to-blocker, just like BLOCKED_BY.
     const blockedItems = items.filter((id) => edges.some((e) => e.from === id && (e.type === "BLOCKED_BY" || e.type === "BLOCKS")));
     const topDegreeCentrality = itemDegrees
-        .map((entry) => ({ ...entry, degree: entry.inDegree + entry.outDegree }))
+        .map(({ id, inDegree, outDegree }) => ({ id, degree: inDegree + outDegree, inDegree, outDegree }))
         .filter((d) => d.degree > 0)
         .sort((a, b) => b.degree - a.degree || a.id.localeCompare(b.id))
         .slice(0, topN);
