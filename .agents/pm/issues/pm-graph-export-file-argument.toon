@@ -1,0 +1,22 @@
+id: pm-graph-export-file-argument
+title: The graph exporter ignores its file argument and an empty NEO4J_USER hides NEO4J_USERNAME
+description: "pm graph-export export adapter.json printed the graph and wrote no file. An empty NEO4J_USER, as a container sets it without a value, counted as a user name, so NEO4J_USERNAME was not read. Both were found while the README was rewritten."
+type: Issue
+status: closed
+priority: 2
+tags[1]: first-use
+created_at: "2026-12-31T18:30:05.981Z"
+updated_at: "2026-12-31T18:30:13.009Z"
+closed_at: "2026-12-31T18:30:12.986Z"
+completed_at: "2026-12-31T18:30:12.986Z"
+author: claude-orchestrator
+acceptance_criteria: The exporter writes to its positional file argument; --output still wins. NEO4J_USERNAME applies when NEO4J_USER is unset or empty.
+resolution: Two small changes in src/index.ts.
+expected_result: The documented command writes the file.
+actual_result: Both regressions fail with the old code; 61 tests of the four affected files pass.
+files[3]{path,scope}:
+  src/index.ts,project
+  test/coverage-gaps.test.ts,project
+  test/export-and-contract.test.ts,project
+close_reason: "The exporter reads its file argument, and an empty NEO4J_USER falls back to NEO4J_USERNAME."
+body: ""

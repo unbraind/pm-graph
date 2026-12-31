@@ -3,12 +3,17 @@ title: Make the README runnable from a fresh project
 description: "Walk the published guide in isolation, fix runnable examples, and verify offline outputs in a packed install."
 type: Task
 pm_format_version: 2
-status: open
+status: closed
 priority: 2
 tags: []
 created_at: "2026-12-31T18:10:06.633Z"
-updated_at: "2026-12-31T18:25:49.228Z"
+updated_at: "2026-12-31T18:30:29.011Z"
+closed_at: "2026-12-31T18:30:28.974Z"
+completed_at: "2026-12-31T18:30:28.974Z"
 author: codex-agent
+resolution: Three linked tasks for all exports and analyses; everything that needs a database is text; the setup drops all Neo4j settings of the reader's shell; no comments in shell blocks.
+expected_result: A new user sees the graph of three tasks in five formats and its critical path.
+actual_result: "Walk with the packed build and without an author in the shell: 0 failures, last block 19. strace shows no network connection for export, ping, path, critical-path, impact and cycles."
 comments[5]{created_at,author,text}:
   "2026-12-31T18:10:26.018Z",codex-agent,Use one non-Git demo with three linked tasks for offline exports and analytics. Put Neo4j commands behind documented configuration prerequisites. Check each block for useful output and verify the packed README.
   "2026-12-31T18:11:46.643Z",codex-agent,"The full baseline walk found 19 failures through block 25 with Neo4j credentials removed for isolation. The failures were five Neo4j calls, an unsupported install flag, ten references to nonexistent items, and three missing-input-file calls. The old empty tracker also hid empty graph outputs."
@@ -59,4 +64,5 @@ tests[4]:
       source_ref: docs/readme-walk
 docs[1]{path,scope}:
   README.md,project
+close_reason: Every shell block of the README runs in a fresh demo project without Neo4j; the walk went from 19 failures to none.
 body: ""

@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+- The graph exporter ignores its file argument and an empty NEO4J_USER hides NEO4J_USERNAME ([pm-graph-export-file-argument](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-export-file-argument.toon))
+
 ### Other
 
+- Make the README runnable from a fresh project ([pm-graph-readme-walk](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/tasks/pm-graph-readme-walk.toon))
 - Keep the coverage gate test green on Node 26.15.1 ([pm-graph-node-26-15-1](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/tasks/pm-graph-node-26-15-1.toon))
 
 ### Dependencies

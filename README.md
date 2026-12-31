@@ -65,15 +65,13 @@ pm pm-graph export --format plantuml --output graph.puml
 Shape the exported graph (works with and without `--format`; once any shaping flag is used, closed/canceled items are excluded unless `--include-closed` is set):
 
 ```bash
-# Only tag relationships
 pm pm-graph export --format mermaid --edges tags
-
-# 2-hop neighborhood around one item (undirected reachability)
 pm pm-graph export --format dot --root demo-build --depth 2
-
-# Scope to Task items that are open or in_progress
 pm pm-graph export --format dot --filter type=Task --filter status=open,in_progress
 ```
+
+The first command shows only tags. The second shows everything within two steps of `demo-build`, in both directions. The
+third shows tasks that are open or in progress.
 
 | Flag | Values | Default | Description |
 |---|---|---|---|
@@ -328,13 +326,16 @@ single points of coordination failure in a large pm workspace.
 Detect and list dependency cycles. Each cycle is printed as an ordered id path (first id equals last). **Exits with code 1 when any cycle exists** (so it can gate CI) and exits 0 when there are none.
 
 ```bash
-pm pm-graph cycles                     # human-readable; exit 1 if cycles found
-pm pm-graph cycles --json              # machine-readable
-pm pm-graph cycles --format mermaid    # render the cycle subgraph as Mermaid, then exit 1
-pm pm-graph cycles --format graphml    # render the cycle subgraph as GraphML, then exit 1
-pm pm-graph cycles --format dot       # render the cycle subgraph as a Graphviz digraph, then exit 1
-pm pm-graph cycles --filter type=Task # scope to Task items only before detecting cycles
+pm pm-graph cycles
+pm pm-graph cycles --json
+pm pm-graph cycles --format mermaid
+pm pm-graph cycles --format graphml
+pm pm-graph cycles --format dot
+pm pm-graph cycles --filter type=Task
 ```
+
+`cycles` exits with 1 when it finds a cycle. `--format` renders the items of the cycles as Mermaid, GraphML or Graphviz
+before it exits. `--filter` limits the items before the search.
 
 ```jsonc
 // no cycles -> exit 0
@@ -374,9 +375,9 @@ The longest chain of blocking dependencies through the workspace — the critica
 
 ```bash
 pm pm-graph critical-path --json
-pm pm-graph critical-path --format mermaid     # render the critical-path chain as Mermaid
-pm pm-graph critical-path --format graphml     # render the critical-path chain as GraphML
-pm pm-graph critical-path --format dot          # render the critical-path chain as a Graphviz digraph
+pm pm-graph critical-path --format mermaid
+pm pm-graph critical-path --format graphml
+pm pm-graph critical-path --format dot
 pm pm-graph critical-path --filter type=Task
 ```
 
