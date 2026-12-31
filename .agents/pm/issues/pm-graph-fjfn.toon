@@ -6,7 +6,7 @@ status: in_progress
 priority: 0
 tags[4]: coverage,docstrings,quality,release-blocker
 created_at: "2026-08-07T18:45:28.584Z"
-updated_at: "2026-12-31T02:15:39.172Z"
+updated_at: "2026-12-31T02:16:45.043Z"
 assignee: codex-agent
 claim_principal: codex-agent
 author: codex
@@ -20,7 +20,7 @@ expected_result: "All authored runtime source and scripts are governed by exact 
 actual_result: "coverageGate.sources contains only src with thresholds 81/77/88; no mandatory docstring, lint, or duplication gates are present."
 component: quality-gates
 customer_impact: "Regressions or undocumented behavior could pass release checks, so the package cannot honestly be called production or publication ready."
-comments[21]{created_at,author,text}:
+comments[22]{created_at,author,text}:
   "2026-10-16T06:29:09.692Z",codex-agent,"Baseline main be385d3: auditing source discovery, mandatory quality gates and runtime coverage rejection paths. Will add executable failure probes and preserve or raise all existing thresholds; the separate 6zil item records any remaining measured coverage gap."
   "2026-10-16T06:34:42.335Z",codex-agent,"Failure probes exposed two Node runner edge cases: an empty skipped suite has skipped=0 in the aggregate counters; a file with no declared tests counts as one passing file test. Added a dedicated machine-readable completion reporter to require real declared tests per selected file and reject skipped/TODO suite events. Coverage now inventories the repository independently of the configured source list, includes executable scripts and root modules, rejects source omissions and empty patterns, and detects type-only modules by native erasable emit without runtime ignore entries."
   "2026-10-16T06:43:34.999Z",codex-agent,"Behavioral revert proof: removing only runCoverageGate completion validation produces three assertion failures (empty skipped suite, empty TODO suite, zero-test file); restoring it passes all 15 focused tests. Reverting only its repository inventory to configured-source selection produces one failure for omitted root/script modules. Existing presence rejection of an unloaded module and nonexistent configured path is preserved. Linked pm test --run --progress passes; test-result tracking is disabled by existing policy, so its receipt is recorded here without changing that policy."
@@ -42,7 +42,8 @@ comments[21]{created_at,author,text}:
   "2026-12-31T02:13:23.296Z",codex-agent,"Refresh command tests prove JSON and receipt flags, limit and offset dispatch, equals-form splitting, conflicting write flags, cwd fallback, and source-error mapping through registered public handlers. Each behavior failed when individually changed."
   "2026-12-31T02:15:34.024Z",codex-agent,"Contraction keeps the same boundary groups, answers and work limit. A boundary reaching any member reaches every member with the same inbound signature, so a quotient edge cannot invent boundary reachability. Counts are bounded by input and row limits and the required nonempty boundary makes reduction finite. All existing contraction model tests passed."
   "2026-12-31T02:15:37.401Z",codex-agent,The cross-workspace command resolves manifests against process cwd when the host omits cwd. Removing the fallback breaks a relative manifest handled by the real registered command.
-files[16]:
+  "2026-12-31T02:16:41.107Z",codex-agent,"Verified the federation source cap with 100001 native SDK-readable documents. With the cap temporarily removed, the result incorrectly exposed item rows instead of SOURCE_LIMIT. The same disposable corpus tests event projection admission."
+files[18]:
   - path: .github/workflows/ci.yml
     scope: project
     note: Existing Windows job exercises real coverage glob and receipts
@@ -59,6 +60,8 @@ files[16]:
     scope: project
   - path: src/cross-workspace-command.ts
     scope: project
+  - path: src/cross-workspace.ts
+    scope: project
   - path: src/event-projection-command.ts
     scope: project
   - path: src/event-projection.ts
@@ -71,6 +74,8 @@ files[16]:
   - path: test/cross-workspace.test.ts
     scope: project
   - path: test/event-projection-command-coverage.test.ts
+    scope: project
+  - path: test/event-projection-helpers.ts
     scope: project
   - path: test/event-projection-raw-coverage.test.ts
     scope: project

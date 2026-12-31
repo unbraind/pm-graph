@@ -1,21 +1,20 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, constants, closeSync, existsSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, constants, closeSync, existsSync, openSync, readFileSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { getItemPath, serializeItemDocument } from "@unbrained/pm-cli/sdk";
 import { parseProjectionSourceHead } from "../src/event-projection.ts";
-import { readEventProjection, readEventProjectionReceipt, refreshEventProjection, validateEventProjection } from "../src/index.ts";
+import { projectWorkspaces, readEventProjection, readEventProjectionReceipt, refreshEventProjection, validateEventProjection } from "../src/index.ts";
 import type { EventProjectionState, ProjectionSink } from "../src/index.ts";
-import { authoritative, fixture, seed } from "./event-projection-helpers.ts";
+import { authoritative, scopedFixture, seed } from "./event-projection-helpers.ts";
 
 const byteLimit = 128 * 1024 * 1024;
 
 /** Admit real SDK state and register cleanup before assertions can fail. */
 async function admitted(t: TestContext) {
-  const f = fixture();
-  t.after(() => rmSync(f.ws, { recursive: true, force: true }));
+  const f = scopedFixture(t);
   const id = await seed(f.client, "coverage");
   const receipt = await refreshEventProjection({ pmRoot: f.pmRoot, stateFile: f.stateFile });
   assert.equal(receipt.ok, true, JSON.stringify(receipt));
@@ -89,8 +88,7 @@ test("checkpoint reads refuse symlinks and never consume named pipes", async (t)
 
 test("a valid checkpoint owned by another tracker is foreign even on rebuild", async (t) => {
   const f = await admitted(t);
-  const peer = fixture();
-  t.after(() => rmSync(peer.ws, { recursive: true, force: true }));
+  const peer = scopedFixture(t);
   const before = readFileSync(f.stateFile, "utf8");
   const receipt = await refreshEventProjection({ pmRoot: peer.pmRoot, stateFile: f.stateFile, rebuild: true });
   assert.equal(receipt.refusal?.code, "FOREIGN_STATE");
@@ -98,8 +96,7 @@ test("a valid checkpoint owned by another tracker is foreign even on rebuild", a
 });
 
 test("compatibility sink recovery refuses unknown history and preserves conflict and failure receipts", async (t) => {
-  const f = fixture();
-  t.after(() => rmSync(f.ws, { recursive: true, force: true }));
+  const f = scopedFixture(t);
   await seed(f.client, "sink");
   let next: "conflict" | "throw" | "applied" = "conflict";
   let calls = 0;
@@ -134,8 +131,7 @@ test("compatibility sink recovery refuses unknown history and preserves conflict
 });
 
 test("a failed sink apply leaves its pending intent and never publishes the checkpoint", async (t) => {
-  const { ws, pmRoot, stateFile, client } = fixture();
-  t.after(() => rmSync(ws, { recursive: true, force: true }));
+  const { pmRoot, stateFile, client } = scopedFixture(t);
   await seed(client, "apply-error");
   let calls = 0;
   const sink: ProjectionSink = { key: "failing", async apply() {
@@ -195,8 +191,7 @@ test("invalid SDK-produced data and invalid materialization never advance storag
 
 /** Use the SDK serializer for large sets of distinct, native Task documents. */
 async function capacityFixture(t: TestContext, count: number, titleLength: number) {
-  const f = fixture();
-  t.after(() => rmSync(f.ws, { recursive: true, force: true }));
+  const f = scopedFixture(t);
   const seedId = await seed(f.client, "capacity");
   const source = await authoritative(f.pmRoot, seedId);
   const title = "x".repeat(titleLength);
@@ -207,10 +202,15 @@ async function capacityFixture(t: TestContext, count: number, titleLength: numbe
   return f;
 }
 
-test("admission refuses native trackers with more than 100000 items", async (t) => {
+test("admission and federation refuse native trackers with more than 100000 items", async (t) => {
   const { pmRoot, stateFile } = await capacityFixture(t, 100001, 1);
   assert.equal((await refreshEventProjection({ pmRoot, stateFile })).refusal?.code, "LIMIT");
   assert.equal(existsSync(stateFile), false);
+  const scope = { key: "capacity", source: { kind: "directory", pmRoot } } as const;
+  const projected = await projectWorkspaces([scope], { consent: [scope.key], authorize: () => true });
+  assert.equal(projected.ok, false);
+  assert.deepEqual(projected.boundaries.map(({ code }) => code), ["SOURCE_LIMIT"]);
+  assert.deepEqual(projected.rows, []);
 });
 
 test("checkpoint publication refuses encoded payloads over the byte bound", async (t) => {
