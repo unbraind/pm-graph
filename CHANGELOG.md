@@ -8,6 +8,7 @@
 
 ### Dependencies
 
+- Bump jscpd ([#310](https://github.com/unbraind/pm-graph/pull/310))
 - Bump pm-brand ([#309](https://github.com/unbraind/pm-graph/pull/309))
 
 ## 2026.12.31 - 2026-12-31

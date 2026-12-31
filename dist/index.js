@@ -76,6 +76,10 @@ function projectKeyForWorkspace(workspace) {
     // Derive from the workspace directory name for a concise, stable key
     return path.basename(workspace);
 }
+/** Resolve the primary Neo4j username, falling back to the alias when it is unset or empty. */
+function neo4jUser() {
+    return process.env.NEO4J_USER || process.env.NEO4J_USERNAME;
+}
 /**
  * Whether all three Neo4j credentials are present in the environment.
  *
@@ -86,7 +90,7 @@ function projectKeyForWorkspace(workspace) {
  */
 function neo4jConfigured() {
     return Boolean(process.env.NEO4J_URI &&
-        (process.env.NEO4J_USER ?? process.env.NEO4J_USERNAME) &&
+        neo4jUser() &&
         process.env.NEO4J_PASSWORD);
 }
 /**
@@ -100,7 +104,7 @@ function neo4jMissingMessage() {
     const missing = [];
     if (!process.env.NEO4J_URI)
         missing.push("NEO4J_URI");
-    if (!process.env.NEO4J_USER && !process.env.NEO4J_USERNAME)
+    if (!neo4jUser())
         missing.push("NEO4J_USER");
     if (!process.env.NEO4J_PASSWORD)
         missing.push("NEO4J_PASSWORD");
@@ -239,7 +243,7 @@ function parseNeo4jMs(envVar) {
  */
 async function createDriver() {
     const uri = process.env.NEO4J_URI;
-    const user = process.env.NEO4J_USER ?? process.env.NEO4J_USERNAME;
+    const user = neo4jUser();
     const password = process.env.NEO4J_PASSWORD;
     if (!uri || !user || !password) {
         throw commandError(neo4jMissingMessage(), EXIT_CODE.USAGE);
@@ -3291,7 +3295,7 @@ export function activate(host) {
         const filter = parseNodeFilter(filterTerms);
         const graph = shapeGraph(fullGraph, { finished, edges, includeClosed, rootId: root, depth, filter });
         const output = renderExport(format, graph);
-        const rawOutput = readExportOption(options, "output");
+        const rawOutput = readExportOption(options, "output") ?? ctx.args?.[0];
         const outputPath = typeof rawOutput === "string" && rawOutput.trim().length > 0 ? rawOutput.trim() : undefined;
         if (rawOutput !== undefined && outputPath === undefined) {
             throw commandError("--output requires a file path.", EXIT_CODE.USAGE);
