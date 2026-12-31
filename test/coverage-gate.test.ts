@@ -109,9 +109,10 @@ test("coverage disables warm inherited compile caches and programmatic cache act
   try {
     process.env.NODE_COMPILE_CACHE = join(root, "compile-cache");
     delete process.env.NODE_DISABLE_COMPILE_CACHE;
-    const warmEnv = { ...process.env };
+    // Node adds NODE_V8_COVERAGE to a child when the key is missing, and since 26.15.1 coverage turns the compile cache off.
+    // The key has to stay with the value undefined: then the warm-up runs without coverage.
+    const warmEnv: NodeJS.ProcessEnv = { ...process.env, NODE_V8_COVERAGE: undefined };
     delete warmEnv.NODE_TEST_CONTEXT;
-    delete warmEnv.NODE_V8_COVERAGE;
     const warmup = spawnSync(process.execPath, ["--input-type=module", "--eval",
       `import assert from "node:assert/strict";
        import { constants, enableCompileCache } from "node:module";
