@@ -300,6 +300,11 @@ function resolveNeo4jModule(): Neo4jApi {
   return ((mod as { readonly default?: Neo4jApi }).default ?? mod) as Neo4jApi;
 }
 
+/** Keep credentials out of driver errors and diagnostics. Neo4j authenticates using the separate token. */
+function redactNeo4jUri(uri: string): string {
+  return uri.replace(/^(\s*\w[\w+.-]*:\/\/)[^/?#]*@/, "$1");
+}
+
 /**
  * Produce a user-friendly error message for Neo4j connection failures.
  * The neo4j-driver throws errors with codes like ServiceUnavailable or
@@ -318,8 +323,7 @@ function neo4jFriendlyError(err: unknown): Error {
     msg.includes("connect ETIMEDOUT") ||
     msg.includes("Failed to connect")
   ) {
-    const uri = (process.env.NEO4J_URI ?? "bolt://localhost:7687")
-      .replace(/^(\w[\w+.-]*:\/\/)[^/?#]*@/, "$1");
+    const uri = redactNeo4jUri(process.env.NEO4J_URI ?? "bolt://localhost:7687");
     return new Error(
       `Neo4j is not reachable at ${uri}. Check that Neo4j is running and NEO4J_URI is correct.`,
     );
@@ -405,7 +409,7 @@ async function createDriver(): Promise<Neo4jDriver> {
   // this unset; CI/test runs set NEO4J_MAX_RETRY_MS to fail fast.
   const maxRetry = parseNeo4jMs("NEO4J_MAX_RETRY_MS");
   if (maxRetry !== undefined) config.maxTransactionRetryTime = maxRetry;
-  return neo4j.driver(uri, neo4j.auth.basic(user, password), config) as Neo4jDriver;
+  return neo4j.driver(redactNeo4jUri(uri), neo4j.auth.basic(user, password), config) as Neo4jDriver;
 }
 
 /**
