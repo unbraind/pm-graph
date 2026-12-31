@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Dependencies
+
+- Bump pm-brand ([#306](https://github.com/unbraind/pm-graph/pull/306))
+- Bump minimatch from 11.0.10 to 11.0.31 ([#305](https://github.com/unbraind/pm-graph/pull/305))
+
 ## 2026.12.30 - 2026-12-30
 
 ### Fixed
