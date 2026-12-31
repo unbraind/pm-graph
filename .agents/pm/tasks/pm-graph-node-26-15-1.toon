@@ -1,0 +1,20 @@
+id: pm-graph-node-26-15-1
+title: Keep the coverage gate test green on Node 26.15.1
+description: "Node 26.15.1 turns the compile cache off while coverage is measured, and child_process adds NODE_V8_COVERAGE to a child whose environment has no such key. The warm-up of the test deleted the key, got it back from Node and saw DISABLED instead of ALREADY_ENABLED. GitHub runners moved from 26.15.0 to 26.15.1 on 31 December, so every pull request and release of pm-graph would fail."
+type: Task
+status: closed
+priority: 1
+tags[2]: ci,node
+created_at: "2026-12-31T16:59:41.687Z"
+updated_at: "2026-12-31T16:59:48.963Z"
+closed_at: "2026-12-31T16:59:48.939Z"
+completed_at: "2026-12-31T16:59:48.939Z"
+author: claude-orchestrator
+acceptance_criteria: "test/coverage-gate.test.ts passes with and without outer coverage on Node 26.15.0, 26.15.1 and 22.19.0."
+resolution: One line in the environment of the warm-up; the gate itself is unchanged.
+expected_result: "The test measures the cache, not the coverage of its caller."
+actual_result: "25 tests pass on Node 26.15.0, 26.15.1 and 22.19.0 with outer coverage, on both 26 versions also without; the old line fails on 26.15.1 with 3 !== 2, as in CI."
+files[1]{path,scope}:
+  test/coverage-gate.test.ts,project
+close_reason: "The warm-up keeps the key NODE_V8_COVERAGE with the value undefined, so Node does not add it again."
+body: ""
