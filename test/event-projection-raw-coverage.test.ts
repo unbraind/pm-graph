@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, constants, closeSync, existsSync, openSync, readFileSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { getItemPath, serializeItemDocument } from "@unbrained/pm-cli/sdk";
+import { appendHistoryEntry, createHistoryEntry, getHistoryPath, getItemPath, listMutationEvents, serializeItemDocument } from "@unbrained/pm-cli/sdk";
 import { parseProjectionSourceHead } from "../src/event-projection.ts";
 import { projectWorkspaces, readEventProjection, readEventProjectionReceipt, refreshEventProjection, validateEventProjection } from "../src/index.ts";
 import type { EventProjectionState, ProjectionSink } from "../src/index.ts";
@@ -143,6 +143,45 @@ test("a failed sink apply leaves its pending intent and never publishes the chec
   assert.equal(calls, 1);
   assert.equal(existsSync(stateFile), false);
   assert.equal((await readEventProjection(stateFile + ".pending.json"))?.target, "failing");
+});
+
+test("both native mutation readers advance beyond a full page and projection consumes each event once", async (t) => {
+  const { pmRoot, stateFile, client } = scopedFixture(t);
+  const id = await seed(client, "paged");
+  let before = { metadata: await authoritative(pmRoot, id), body: "" };
+  const time = Date.parse(before.metadata.updated_at);
+  const history = getHistoryPath(pmRoot, id);
+  for (let version = 2; version <= 1001; version++) {
+    const nowIso = new Date(time + version).toISOString();
+    const after = { metadata: { ...before.metadata, title: `Revision ${version}`, updated_at: nowIso }, body: "" };
+    await appendHistoryEntry(history, createHistoryEntry({ author: "graph-test", nowIso, op: "update", before, after }));
+    before = after;
+  }
+  writeFileSync(getItemPath(pmRoot, "Task", id), serializeItemDocument(before));
+
+  const counts = [];
+  for (const recorded of [false, true]) {
+    const request = { pmRoot, limit: 1000, full: true, recorded } as const;
+    const first = await listMutationEvents(request);
+    assert.equal(first.source, recorded ? "authoritative_history" : "derived_index");
+    assert.equal(first.has_more, true);
+    assert.equal(first.events.length, 1000);
+    assert.ok(first.next_cursor);
+    const tail = await listMutationEvents({ ...request, since: first.next_cursor });
+    assert.equal(tail.has_more, false);
+    const rows = [...first.events, ...tail.events];
+    assert.deepEqual(rows.filter((event) => event.item_id === id).map(({ version }) => version),
+      Array.from({ length: 1001 }, (_, index) => index + 1));
+    counts.push(rows.length);
+  }
+
+  const result = await refreshEventProjection({ pmRoot, stateFile, maxEvents: 1500 });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.deepEqual(counts, [result.events, result.events]);
+  assert.equal(result.pages, 3, "two batch pages and an empty tail");
+  const state = await readEventProjection(stateFile);
+  assert.equal(state?.versions[id], 1001);
+  assert.equal(state?.graph.nodes.find((node) => node.id === id)?.properties.title, "Revision 1001");
 });
 
 test("projection refuses SDK cursor errors and per-item version discontinuities", async (t) => {
