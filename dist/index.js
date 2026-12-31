@@ -443,9 +443,11 @@ function resolvePmRootForContext(context) {
         throw wrapCommandError(err, "Could not locate a pm tracker", EXIT_CODE.USAGE);
     }
 }
-/** Run the SDK impact engine against the same resolved tracker used for shaping. */
-async function runPmImpact(id, flags, pmRoot) {
+/** Run SDK impact using the tracker context available at traversal time. */
+async function runPmImpact(id, flags, context) {
     try {
+        // Older hosts can supply cwd without pm_root. Resolve it inside the error boundary.
+        const pmRoot = context.pm_root || resolveImplicitPmRoot(getWorkspace(context));
         return await runGraph("impact", id, undefined, flags, { json: true, path: pmRoot });
     }
     catch (err) {
@@ -815,8 +817,7 @@ export function parseAnalyticsFlags(args) {
 async function shapedAnalyticsGraph(context, flags, depthNeedsRoot = true) {
     if (depthNeedsRoot && flags.depth !== undefined && !flags.root)
         throw commandError("--depth requires --root.", EXIT_CODE.USAGE);
-    const pmRoot = resolvePmRootForContext(context);
-    const { graph: full, finished } = await loadShapeable(pmRoot);
+    const { graph: full, finished } = await loadShapeable(resolvePmRootForContext(context));
     const resolvedRoot = flags.root
         ? resolveItemIdOrThrow([...itemNodeIds(full)].sort(), flags.root, "--root node").resolved
         : undefined;
@@ -830,7 +831,7 @@ async function shapedAnalyticsGraph(context, flags, depthNeedsRoot = true) {
         depth: flags.depth,
         filter: flags.filter,
     });
-    return { graph, known: itemNodeIds(full), pmRoot };
+    return { graph, known: itemNodeIds(full) };
 }
 // ---------------------------------------------------------------------------
 // Cypher generation (for export)
@@ -3107,7 +3108,7 @@ export function activate(host) {
             const rawDirection = flags.direction ?? "downstream";
             const canonicalDirection = mapImpactDirection(rawDirection);
             const logicalDirection = canonicalDirection === "both" ? "both" : canonicalDirection === "incoming" ? "downstream" : "upstream";
-            const { graph, known, pmRoot } = await shapedAnalyticsGraph(context, flags, false);
+            const { graph, known } = await shapedAnalyticsGraph(context, flags, false);
             const itemIds = [...itemNodeIds(graph)].sort();
             const resolvedId = resolveItemIdOrThrow(itemIds, id, "Item", known, logicalDirection === "downstream").resolved;
             const edges = structuralEdges(graph);
@@ -3123,7 +3124,7 @@ export function activate(host) {
                     pmGraphFlags.maxDepth = flags.depth;
                 if (flags.limit !== undefined)
                     pmGraphFlags.limit = flags.limit;
-                const result = await runPmImpact(resolvedId, pmGraphFlags, pmRoot);
+                const result = await runPmImpact(resolvedId, pmGraphFlags, context);
                 // runGraph returns the projected union of every subcommand envelope.
                 // This call site only ever asks for "impact", so checking the
                 // subcommand discriminant narrows the union to the impact projection

@@ -5,7 +5,7 @@ import { durableGraphCachePath, resetWorkspaceGraphCache, runGraph, type Durable
 import { locateItem, readSettings, resolveItemTypeRegistry } from "@unbrained/pm-cli/sdk";
 import { graphFromItems, parseAnalyticsFlags, type Graph } from "../src/index.ts";
 import { authoritative, scopedFixture, seed } from "./event-projection-helpers.ts";
-import { collectHandlers } from "./helpers.ts";
+import { collectHandlers, makeHarness, type Handler } from "./helpers.ts";
 
 test("graph projection preserves legacy dependency spellings and ignores blank tags", async (t) => {
   const { ws, pmRoot, client } = scopedFixture(t);
@@ -107,4 +107,16 @@ test("case-insensitive lookup refuses a collision between older stored item IDs"
     assert.ok(error.message.includes(colliding));
     return true;
   });
+});
+
+
+test("impact uses the workspace cwd when the host omits the tracker root", async (t) => {
+  const { ws, client } = scopedFixture(t);
+  const id = await seed(client, "implicit");
+  const harness = await makeHarness();
+  const entry = harness.activation.commands.handlers.find(({ command }) => command === "pm-graph impact");
+  assert.ok(entry);
+  const result = await (entry.run as Handler)({ cwd: ws, args: [id] }) as { id: string; cost: unknown };
+  assert.equal(result.id, id);
+  assert.deepEqual(result.cost, { visited_nodes: 1, inspected_edges: 0 });
 });
