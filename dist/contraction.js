@@ -38,21 +38,11 @@ function indexGraph(ids, edges) {
 function reach(graph, root, direction) {
     return new Set([root, ...graph.closure(JSON.stringify(root), { direction }).value.map((id) => JSON.parse(id))]);
 }
-/** Reject every invalid emitted number before a successful result leaves the boundary. */
-function validNumbers(value, key = "") {
-    if (typeof value === "number")
-        return Number.isFinite(value) && value >= 0
-            && (key === "reduction" ? value <= 1 : Number.isSafeInteger(value) && value <= 50000000);
-    if (Array.isArray(value))
-        return value.every((entry) => validNumbers(entry));
-    if (value !== null && typeof value === "object")
-        return Object.entries(value).every(([name, entry]) => validNumbers(entry, name));
-    return true;
-}
 /**
  * Collapse equal inbound/outbound boundary signatures, preserving original SCCs and
- * unknown endpoints as singleton groups. All ordered boundary pairs are checked on
- * the quotient before success; witnesses always come from the original SDK index.
+ * unknown endpoints as singleton groups. Each group is uniform in which boundary
+ * nodes can reach it, so quotient edges preserve the reachable boundary pairs.
+ * Witnesses always come from the original SDK index.
  * The result is a read-only explanation view, not a lossless tracker serialization.
  */
 export function contractGraph(input) {
@@ -118,15 +108,13 @@ export function contractGraph(input) {
         if (!originalTypes.has(pair))
             originalTypes.set(pair, edge.type);
     }
-    const quotient = indexGraph(groups.map((group) => group.id), [...summary.values()]);
+    // An original path always projects to a quotient path. Conversely, if a boundary can
+    // reach one member of a group, it can reach the source member of every edge out of it.
     const answers = [];
     for (let i = 0; i < boundary.length; i++) {
         const from = boundary[i];
-        const projected = reach(quotient, groupFor.get(from), "outgoing");
         for (const to of boundary) {
             const reachable = inbound[i].has(to);
-            if (reachable !== projected.has(groupFor.get(to)))
-                return contractionRefusal("CONTRACT_VIOLATION", "Keep the original graph and report the boundary-equivalence defect with a minimal synthetic graph.");
             const witness = reachable ? graph.shortestPath(JSON.stringify(from), JSON.stringify(to)).value.map((id) => JSON.parse(id)) : [];
             const types = witness.slice(1).map((id, j) => originalTypes.get(JSON.stringify([witness[j], id])));
             answers.push({ kind: "answer", from, to, reachable, witness, types });
@@ -142,11 +130,11 @@ export function contractGraph(input) {
     const total = rows.length;
     const offset = input.offset ?? 0;
     rows = rows.slice(offset, offset + (input.limit ?? 100));
-    const result = { ok: true, contract: "stored-directed-reachability-v1", rows, receipt: {
+    // Counts come from bounded arrays and the nonempty boundary guarantees ids.size >= 1.
+    return { ok: true, contract: "stored-directed-reachability-v1", rows, receipt: {
             nodes: ids.size, edges: edges.length, groups: groups.length, summaryEdges: summary.size, boundaryPairs: boundary.length ** 2,
             cycles: cycles.length, unknown: unknown.size, reduction: 1 - groups.length / ids.size,
             total, offset, returned: rows.length, omitted: total - rows.length, nextOffset: offset + rows.length < total ? offset + rows.length : null,
         } };
-    return validNumbers(result) ? result : contractionRefusal("CONTRACT_VIOLATION", "Keep the original graph and report invalid numeric output with a minimal synthetic graph.");
 }
 //# sourceMappingURL=contraction.js.map

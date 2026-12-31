@@ -6,7 +6,7 @@ status: in_progress
 priority: 0
 tags[4]: coverage,docstrings,quality,release-blocker
 created_at: "2026-08-07T18:45:28.584Z"
-updated_at: "2026-12-31T02:13:27.317Z"
+updated_at: "2026-12-31T02:15:35.741Z"
 assignee: codex-agent
 claim_principal: codex-agent
 author: codex
@@ -20,7 +20,7 @@ expected_result: "All authored runtime source and scripts are governed by exact 
 actual_result: "coverageGate.sources contains only src with thresholds 81/77/88; no mandatory docstring, lint, or duplication gates are present."
 component: quality-gates
 customer_impact: "Regressions or undocumented behavior could pass release checks, so the package cannot honestly be called production or publication ready."
-comments[19]{created_at,author,text}:
+comments[20]{created_at,author,text}:
   "2026-10-16T06:29:09.692Z",codex-agent,"Baseline main be385d3: auditing source discovery, mandatory quality gates and runtime coverage rejection paths. Will add executable failure probes and preserve or raise all existing thresholds; the separate 6zil item records any remaining measured coverage gap."
   "2026-10-16T06:34:42.335Z",codex-agent,"Failure probes exposed two Node runner edge cases: an empty skipped suite has skipped=0 in the aggregate counters; a file with no declared tests counts as one passing file test. Added a dedicated machine-readable completion reporter to require real declared tests per selected file and reject skipped/TODO suite events. Coverage now inventories the repository independently of the configured source list, includes executable scripts and root modules, rejects source omissions and empty patterns, and detects type-only modules by native erasable emit without runtime ignore entries."
   "2026-10-16T06:43:34.999Z",codex-agent,"Behavioral revert proof: removing only runCoverageGate completion validation produces three assertion failures (empty skipped suite, empty TODO suite, zero-test file); restoring it passes all 15 focused tests. Reverting only its repository inventory to configured-source selection produces one failure for omitted root/script modules. Existing presence rejection of an unloaded module and nonexistent configured path is preserved. Linked pm test --run --progress passes; test-result tracking is disabled by existing policy, so its receipt is recorded here without changing that policy."
@@ -40,7 +40,8 @@ comments[19]{created_at,author,text}:
   "2026-12-31T02:03:57.952Z",codex-agent,"Reviewed src/index.ts against the installed SDK. Removed fallbacks for required metadata, initialized map entries, item-only endpoints, cycle ordering and duplicate lookups. Preserved core impact handling for malformed durable cache entries. Removed URI userinfo from translated Neo4j connection errors. Behavioral mutation checks cover the legacy dependency spellings and tag handling, analytics options and root requirement, item ambiguity, cache envelope and cost, original non-Error text, and Neo4j marker, deleted-count and write-error paths."
   "2026-12-31T02:13:15.683Z",codex-agent,"Removed the impossible missing next-cursor branch: both SDK mutation readers return a nonempty page when has_more is true at limit 1000, and the SDK emits its last-event cursor. Verified mutations for checkpoint JSON depth, array members, native anchor, update provenance, marker and checkpoint byte caps, nonregular/open failures, foreign source, compatibility recovery, cursor and version gaps, producer validation, sink apply failure, and both publication bounds. Invalid inputs retained prior checkpoint bytes or pending intent."
   "2026-12-31T02:13:23.296Z",codex-agent,"Refresh command tests prove JSON and receipt flags, limit and offset dispatch, equals-form splitting, conflicting write flags, cwd fallback, and source-error mapping through registered public handlers. Each behavior failed when individually changed."
-files[6]:
+  "2026-12-31T02:15:34.024Z",codex-agent,"Contraction keeps the same boundary groups, answers and work limit. A boundary reaching any member reaches every member with the same inbound signature, so a quotient edge cannot invent boundary reachability. Counts are bounded by input and row limits and the required nonempty boundary makes reduction finite. All existing contraction model tests passed."
+files[14]:
   - path: .github/workflows/ci.yml
     scope: project
     note: Existing Windows job exercises real coverage glob and receipts
@@ -51,10 +52,26 @@ files[6]:
   - path: scripts/coverage-gate.ts
     scope: project
     note: Comparison-only test path keys
+  - path: src/command-options.ts
+    scope: project
+  - path: src/contraction.ts
+    scope: project
+  - path: src/event-projection-command.ts
+    scope: project
+  - path: src/event-projection.ts
+    scope: project
+  - path: src/index.ts
+    scope: project
   - path: test/coverage-gate.test.ts
     scope: project
     note: Windows and POSIX completion regressions
   - path: test/event-projection-command-coverage.test.ts
+    scope: project
+  - path: test/event-projection-raw-coverage.test.ts
+    scope: project
+  - path: test/index-raw-coverage.test.ts
+    scope: project
+  - path: test/neo4j-ownership.test.ts
     scope: project
 tests[5]:
   - command: node --test test/coverage-gate.test.ts
