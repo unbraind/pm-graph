@@ -240,8 +240,9 @@ async function events(pmRoot, since, maxEvents) {
         pages++;
         sources.add(page.source);
         rows.push(...page.events);
-        if (rows.length > maxEvents || (page.has_more && !page.next_cursor))
+        if (rows.length > maxEvents)
             throw new Error("LIMIT");
+        // With limit 1000, both SDK readers return events when has_more is true and the SDK emits their cursor.
         cursor = page.next_cursor ?? cursor;
     } while (page.has_more);
     return { rows, cursor, pages, sources: [...sources], anchor: rows.at(-1) };

@@ -1,0 +1,220 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { appendFileSync, constants, closeSync, existsSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { getItemPath, serializeItemDocument } from "@unbrained/pm-cli/sdk";
+import { parseProjectionSourceHead } from "../src/event-projection.ts";
+import { readEventProjection, readEventProjectionReceipt, refreshEventProjection, validateEventProjection } from "../src/index.ts";
+import type { EventProjectionState, ProjectionSink } from "../src/index.ts";
+import { authoritative, fixture, seed } from "./event-projection-helpers.ts";
+
+const byteLimit = 128 * 1024 * 1024;
+
+/** Admit real SDK state and register cleanup before assertions can fail. */
+async function admitted(t: TestContext) {
+  const f = fixture();
+  t.after(() => rmSync(f.ws, { recursive: true, force: true }));
+  const id = await seed(f.client, "coverage");
+  const receipt = await refreshEventProjection({ pmRoot: f.pmRoot, stateFile: f.stateFile });
+  assert.equal(receipt.ok, true, JSON.stringify(receipt));
+  const state = await readEventProjection(f.stateFile);
+  assert.ok(state);
+  return { ...f, id, state };
+}
+
+/** Recompute the published checkpoint revision after changing a fixture's data. */
+function revise(state: EventProjectionState): string {
+  const { base, target, source, cursor, contributions, graph: { nodes, relationships }, versions } = state;
+  state.revision = createHash("sha256").update(JSON.stringify({
+    base, target, source, cursor, contributions, graph: { nodes, relationships }, versions,
+  })).digest("hex");
+  state.receipt.revision = state.revision;
+  state.receipt.cursor = state.cursor;
+  return JSON.stringify(state);
+}
+
+test("checkpoint validation bounds JSON array entries and nesting and validates its native anchor", async (t) => {
+  const { state } = await admitted(t);
+  for (const [value, valid] of [
+    [[false, 0, "valid"], true],
+    [[Infinity], false],
+    [Array.from({ length: 25 }).reduce<unknown>((inner) => [inner], true), false],
+  ] as const) {
+    const candidate = structuredClone(state);
+    candidate.graph.nodes[0].properties.payload = value;
+    revise(candidate);
+    assert.equal(validateEventProjection(candidate), valid);
+  }
+  assert.ok(state.anchor);
+  state.anchor.hash = "invalid";
+  assert.equal(validateEventProjection(state), false);
+});
+
+test("checkpoint receipts retain authoritative source provenance", async (t) => {
+  const { stateFile, state } = await admitted(t);
+  state.receipt.eventSources = ["authoritative_history"];
+  writeFileSync(stateFile, JSON.stringify(state));
+  const receipt = await readEventProjectionReceipt(stateFile);
+  assert.equal(receipt.ok, true);
+  assert.deepEqual(receipt.eventSources, ["authoritative_history"]);
+});
+
+test("bounded marker and checkpoint readers refuse oversized payloads", async (t) => {
+  const { stateFile } = await admitted(t);
+  const padding = " ".repeat(1024 * 1024);
+  for (let offset = 0; offset < byteLimit; offset += padding.length) appendFileSync(stateFile, padding);
+  assert.equal((await readEventProjectionReceipt(stateFile)).refusal?.code, "FOREIGN_STATE");
+  assert.equal(parseProjectionSourceHead("{}" + " ".repeat(byteLimit)), null);
+});
+
+test("checkpoint reads refuse symlinks and never consume named pipes", async (t) => {
+  const { ws, stateFile } = await admitted(t);
+  if (process.platform !== "linux") return;
+  const link = join(ws, "checkpoint-link");
+  symlinkSync(stateFile, link);
+  await assert.rejects(readEventProjection(link), { code: "ELOOP" });
+  assert.equal((await readEventProjectionReceipt(link)).refusal?.code, "FOREIGN_STATE");
+
+  const fifo = join(ws, "checkpoint-pipe");
+  execFileSync("mkfifo", [fifo]);
+  const peer = openSync(fifo, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const writer = openSync(fifo, constants.O_WRONLY | constants.O_NONBLOCK);
+    try { writeSync(writer, readFileSync(stateFile)); } finally { closeSync(writer); }
+    assert.equal(await readEventProjection(fifo), null);
+  } finally { closeSync(peer); }
+});
+
+test("a valid checkpoint owned by another tracker is foreign even on rebuild", async (t) => {
+  const f = await admitted(t);
+  const peer = fixture();
+  t.after(() => rmSync(peer.ws, { recursive: true, force: true }));
+  const before = readFileSync(f.stateFile, "utf8");
+  const receipt = await refreshEventProjection({ pmRoot: peer.pmRoot, stateFile: f.stateFile, rebuild: true });
+  assert.equal(receipt.refusal?.code, "FOREIGN_STATE");
+  assert.equal(readFileSync(f.stateFile, "utf8"), before);
+});
+
+test("compatibility sink recovery refuses unknown history and preserves conflict and failure receipts", async (t) => {
+  const f = fixture();
+  t.after(() => rmSync(f.ws, { recursive: true, force: true }));
+  await seed(f.client, "sink");
+  let next: "conflict" | "throw" | "applied" = "conflict";
+  let calls = 0;
+  const sink: ProjectionSink = { key: "compatible", async apply() {
+    calls++;
+    if (next === "throw") throw new Error("unavailable synthetic sink");
+    return next;
+  } };
+  const options = { pmRoot: f.pmRoot, stateFile: f.stateFile, sink };
+  const stop = await refreshEventProjection({ ...options, onTransition(phase) {
+    if (phase === "intent") throw new Error("stop before sink");
+  } });
+  assert.equal(stop.refusal?.code, "SOURCE_INCOMPLETE");
+  const intent = f.stateFile + ".pending.json";
+  const bytes = readFileSync(intent, "utf8");
+  const state = await readEventProjection(intent);
+  assert.ok(state?.anchor);
+  state.anchor.hash = "f".repeat(64);
+  writeFileSync(intent, JSON.stringify(state));
+  assert.equal((await refreshEventProjection(options)).refusal?.code, "SINK_CONFLICT");
+  assert.equal(calls, 0);
+  writeFileSync(intent, bytes);
+
+  for (const [response, code] of [["conflict", "SINK_CONFLICT"], ["throw", "SINK_UNAVAILABLE"]] as const) {
+    next = response;
+    const receipt = await refreshEventProjection(options);
+    assert.equal(receipt.refusal?.code, code);
+    assert.equal(readFileSync(intent, "utf8"), bytes);
+    assert.equal(existsSync(f.stateFile), false);
+  }
+  assert.equal(calls, 2);
+});
+
+test("a failed sink apply leaves its pending intent and never publishes the checkpoint", async (t) => {
+  const { ws, pmRoot, stateFile, client } = fixture();
+  t.after(() => rmSync(ws, { recursive: true, force: true }));
+  await seed(client, "apply-error");
+  let calls = 0;
+  const sink: ProjectionSink = { key: "failing", async apply() {
+    calls++;
+    throw new Error("synthetic write failure");
+  } };
+  const failed = await refreshEventProjection({ pmRoot, stateFile, sink });
+  assert.equal(failed.refusal?.code, "SINK_UNAVAILABLE");
+  assert.equal(calls, 1);
+  assert.equal(existsSync(stateFile), false);
+  assert.equal((await readEventProjection(stateFile + ".pending.json"))?.target, "failing");
+});
+
+test("projection refuses SDK cursor errors and per-item version discontinuities", async (t) => {
+  const f = await admitted(t);
+  await f.client.update(f.id, { title: "Next recorded mutation" });
+  const badCursor = structuredClone(f.state);
+  badCursor.cursor = Buffer.from("invalid").toString("base64url");
+  const versionGap = structuredClone(f.state);
+  versionGap.versions[f.id]++;
+  for (const state of [badCursor, versionGap]) {
+    const bytes = revise(state);
+    writeFileSync(f.stateFile, bytes);
+    assert.equal((await refreshEventProjection({ pmRoot: f.pmRoot, stateFile: f.stateFile })).refusal?.code, "CURSOR_GAP");
+    assert.equal(readFileSync(f.stateFile, "utf8"), bytes);
+  }
+  assert.equal((await refreshEventProjection({ pmRoot: f.pmRoot, stateFile: f.stateFile, rebuild: true })).ok, true);
+  assert.equal((await readEventProjection(f.stateFile))?.graph.nodes.find(({ id }) => id === f.id)?.properties.title, "Next recorded mutation");
+});
+
+test("invalid SDK-produced data and invalid materialization never advance storage", async (t) => {
+  const f = await admitted(t);
+  const original = readFileSync(f.stateFile, "utf8");
+  const item = await authoritative(f.pmRoot, f.id);
+  const itemPath = getItemPath(f.pmRoot, "Task", f.id);
+  const document = readFileSync(itemPath, "utf8");
+  writeFileSync(itemPath, serializeItemDocument({ metadata: { ...item, title: "x".repeat(65537) }, body: "" }));
+  assert.equal((await authoritative(f.pmRoot, f.id)).title.length, 65537);
+  const observed: string[] = [];
+  const refuse = await refreshEventProjection({ pmRoot: f.pmRoot, stateFile: f.stateFile, rebuild: true, onTransition: (phase) => { observed.push(phase); } });
+  assert.equal(refuse.refusal?.code, "SOURCE_INCOMPLETE");
+  assert.equal(observed.includes("projected"), false);
+  assert.equal(readFileSync(f.stateFile, "utf8"), original);
+  writeFileSync(itemPath, document);
+
+  // The transition hook runs in the embedding process, before materialization.
+  // Simulate a broken host date formatter while leaving SDK reads on the real clock.
+  const rejected = await refreshEventProjection({
+    pmRoot: f.pmRoot, stateFile: f.stateFile, rebuild: true, onTransition(phase) {
+      if (phase === "caughtUp") t.mock.method(Date.prototype, "toISOString", () => "invalid");
+      if (phase === "released") t.mock.restoreAll();
+    },
+  });
+  assert.equal(rejected.refusal?.code, "SOURCE_INCOMPLETE");
+  assert.equal(readFileSync(f.stateFile, "utf8"), original);
+});
+
+/** Use the SDK serializer for large sets of distinct, native Task documents. */
+async function capacityFixture(t: TestContext, count: number, titleLength: number) {
+  const f = fixture();
+  t.after(() => rmSync(f.ws, { recursive: true, force: true }));
+  const seedId = await seed(f.client, "capacity");
+  const source = await authoritative(f.pmRoot, seedId);
+  const title = "x".repeat(titleLength);
+  for (let i = 1; i < count; i++) {
+    const id = `sparse-capacity-${i}`;
+    writeFileSync(getItemPath(f.pmRoot, "Task", id), serializeItemDocument({ metadata: { ...source, id, title }, body: "" }));
+  }
+  return f;
+}
+
+test("admission refuses native trackers with more than 100000 items", async (t) => {
+  const { pmRoot, stateFile } = await capacityFixture(t, 100001, 1);
+  assert.equal((await refreshEventProjection({ pmRoot, stateFile })).refusal?.code, "LIMIT");
+  assert.equal(existsSync(stateFile), false);
+});
+
+test("checkpoint publication refuses encoded payloads over the byte bound", async (t) => {
+  const { pmRoot, stateFile } = await capacityFixture(t, 1040, 65000);
+  assert.equal((await refreshEventProjection({ pmRoot, stateFile })).refusal?.code, "LIMIT");
+  assert.equal(existsSync(stateFile), false);
+});
