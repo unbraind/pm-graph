@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- pm graph-export export takes --output only with an equals sign and hides its options ([pm-graph-exporter-options](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-exporter-options.toon))
+
 ## 2027.1.1 - 2027-01-01
 
 ### Fixed

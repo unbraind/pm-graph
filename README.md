@@ -119,7 +119,7 @@ The `graph-export` adapter uses pm's exporter registry and writes JSON Graph by 
 pm graph-export export --output adapter.json --json
 ```
 
-The adapter was renamed from `graph` when pm added its built-in `pm graph` commands. Use `pm pm-graph export` for format and shaping flags or raw stdout ([pm-cli#574](https://github.com/unbraind/pm-cli/issues/574)).
+It takes the options of `pm pm-graph export` and leaves closed items out unless you pass `--include-closed`. Use `pm pm-graph export` for raw stdout. The adapter was renamed from `graph` when pm added its built-in `pm graph` commands ([pm-cli#574](https://github.com/unbraind/pm-cli/issues/574)).
 
 ## Offline Analytics
 
