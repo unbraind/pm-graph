@@ -1,10 +1,10 @@
 /** The options that a command reads are the options that pm shows and accepts. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { PmClient } from "@unbrained/pm-cli/sdk";
 import { withCommandOptions } from "../src/command-options.ts";
 import { activate, type ExtensionApi, type RegisterCommand } from "../src/index.ts";
@@ -53,20 +53,27 @@ test("an option without a value takes none", async () => {
   }
 });
 
-test("pm shows the options, passes them on and refuses an unknown one", async (t) => {
+/** A tracker with the built package, and the real pm process that runs in it. */
+async function project(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "graph-options-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const pmRoot = join(root, ".agents", "pm");
   const client = new PmClient({ pmRoot, cwd: root, noExtensions: true, author: "fixture" });
   await client.init("graph", { defaults: true, agentGuidance: "skip", mergeFence: false });
+  installBuiltGraphExtension(pmRoot);
+  const pm = (...args: string[]) => spawnSync(process.execPath, [resolve(import.meta.dirname, "../node_modules/@unbrained/pm-cli/dist/cli.js"), "--pm-path", pmRoot, ...args], {
+    cwd: root, encoding: "utf8", env: { ...process.env, HOME: root, PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1", GIT_CEILING_DIRECTORIES: tmpdir() },
+  });
+  return { root, client, pm };
+}
+
+test("pm shows the options, passes them on and refuses an unknown one", async (t) => {
+  const { root, client, pm } = await project(t);
   const soil = (await client.create({ title: "Buy soil", type: "Task", description: "Two bags" })).item.id;
   const plant = (await client.create({ title: "Plant roses", type: "Feature", description: "By the fence", dep: [`id=${soil},kind=blocked_by`] })).item.id;
   await client.create({ title: "Old idea", type: "Epic", description: "Later" });
-  installBuiltGraphExtension(pmRoot);
   /** Run a command of the package in a real pm process. */
-  const run = (...args: string[]) => spawnSync(process.execPath, [resolve(import.meta.dirname, "../node_modules/@unbrained/pm-cli/dist/cli.js"), "--pm-path", pmRoot, "pm-graph", ...args], {
-    cwd: root, encoding: "utf8", env: { ...process.env, HOME: root, PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1", GIT_CEILING_DIRECTORIES: tmpdir() },
-  });
+  const run = (...args: string[]) => pm("pm-graph", ...args);
   const help = run("export", "--help").stdout;
   for (const text of ["--format <fmt>", "--root <id>", "--include-closed", "--filter <type=...|status=...>"]) assert.ok(help.includes(text), help);
 
@@ -89,4 +96,38 @@ test("pm shows the options, passes them on and refuses an unknown one", async (t
   const unknown = run("analyze", "--dept", "1");
   assert.equal(unknown.status, 2);
   assert.match(unknown.stderr, /Unknown option '--dept'.*Expected one of: .*--root.*--depth/);
+});
+
+test("the exporter takes its options with a space and with =, shows them and refuses an unknown one", async (t) => {
+  const { root, client, pm } = await project(t);
+  const open = (await client.create({ title: "Buy soil", type: "Task", description: "Two bags" })).item.id;
+  const closed = (await client.create({ title: "Old idea", type: "Epic", description: "Later" })).item.id;
+  await client.close(closed, "Not needed");
+  /** Run the exporter in a real pm process. */
+  const run = (...args: string[]) => pm("graph-export", "export", ...args);
+  for (const [file, ...args] of [["a.json", "--output", "a.json"], ["b.json", "--output=b.json"], ["c.json", "c.json", "--format", "json"]] as const) {
+    const result = run(...args, "--json");
+    assert.equal(result.status, 0, result.stderr);
+    const { graph } = JSON.parse(readFileSync(join(root, file), "utf8")) as { graph: { nodes: { id: string }[] } };
+    const ids = graph.nodes.map(({ id }) => id);
+    assert.ok(ids.includes(open) && !ids.includes(closed), `${file}: ${ids}`);
+  }
+  const shaped = run("--format", "mermaid", "--edges=deps", "--include-closed", "--filter", "type=Epic", "--filter", "status=closed");
+  assert.equal(shaped.status, 0, shaped.stderr);
+  assert.match(shaped.stdout, /graph TD[^]*Old idea/);
+  assert.doesNotMatch(shaped.stdout, /Buy soil/);
+  assert.match(run("--root", open, "--depth=-1").stderr, /Invalid --depth "-1"/, "the message of the exporter stays");
+
+  /** The options that pm reports for a command. */
+  const declared = (command: string) => (JSON.parse(pm("contracts", "--command", command, "--flags-only", "--json").stdout) as { command_flags: { flags: { flag: string; value_type: string; value_name?: string; description: string }[] }[] }).command_flags[0]!.flags;
+  const flags = declared("graph-export export");
+  assert.deepEqual(flags.map(({ flag, value_type, value_name }) => [flag, value_type, value_name]), declared("pm-graph export").map(({ flag, value_type, value_name }) => [flag, value_type, value_name]));
+  const help = run("--help").stdout;
+  for (const { flag, description } of flags) assert.ok(help.includes(flag) && description.length > 0, `${flag}: ${help}`);
+  for (const option of ["--outptu=d.json", "--outptu"]) {
+    const unknown = run(option);
+    assert.equal(unknown.status, 2);
+    assert.match(unknown.stderr, /Unknown option '--outptu'.*Expected one of: .*--output/);
+  }
+  assert.deepEqual(readdirSync(root).filter((name) => name.includes("outptu") || name === "d.json"), []);
 });

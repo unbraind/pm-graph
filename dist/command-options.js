@@ -5,19 +5,31 @@ const NEIGHBORHOOD = {
     "--depth <n>": "Max hop distance from --root (non-negative integer; requires --root)",
 };
 const DIAGRAM = { "--format <text|mermaid|graphml|dot>": "Print the result as a diagram too (default: text, the result object only)" };
+/** The options of both exports. */
+const EXPORT_OPTIONS = {
+    "--format <fmt>": "Render the graph as cypher | mermaid | dot | json | graphml | plantuml on stdout (default: the graph object)",
+    "--output <file>": "Write the rendered format to this file instead of stdout (requires --format)",
+    "--edges <deps|tags|all>": "Keep only dependency/structural edges (deps), only tag edges (tags), or everything (all, default)",
+    "--root <id>": "Restrict the graph to the undirected neighborhood around this node",
+    "--depth <n>": "Max hops from --root (non-negative integer; requires --root)",
+    ...FILTER,
+    "--include-closed": "Keep closed/canceled items when shaping (they are dropped by default once any shaping flag is used)",
+};
 /** One entry per command. The options stand here only; the usage help of the commands reads them too. */
 const SURFACES = {
     "pm-graph export": {
-        options: {
-            "--format <fmt>": "Render the graph as cypher | mermaid | dot | json | graphml | plantuml on stdout (default: the graph object)",
-            "--output <file>": "Write the rendered format to this file instead of stdout (requires --format)",
-            "--edges <deps|tags|all>": "Keep only dependency/structural edges (deps), only tag edges (tags), or everything (all, default)",
-            "--root <id>": "Restrict the graph to the undirected neighborhood around this node",
-            "--depth <n>": "Max hops from --root (non-negative integer; requires --root)",
-            ...FILTER,
-            "--include-closed": "Keep closed/canceled items when shaping (they are dropped by default once any shaping flag is used)",
-        },
+        options: EXPORT_OPTIONS,
         examples: ["pm pm-graph export --format mermaid", "pm pm-graph export --format dot --root pm-ab12 --depth 2 --output graph.dot"],
+    },
+    "graph-export export": {
+        arguments: [{ name: "file", required: false, description: "File to write, the same as --output" }],
+        options: {
+            ...EXPORT_OPTIONS,
+            "--format <fmt>": "Render the graph as cypher | mermaid | dot | json | graphml | plantuml (default: json)",
+            "--output <file>": "Write the graph to this file instead of stdout",
+            "--include-closed": "Keep closed/canceled items (they are left out by default)",
+        },
+        examples: ["pm graph-export export --output graph.json", "pm graph-export export --format mermaid --filter type=Epic"],
     },
     "pm-graph sync": {
         options: { "--full": "Replace owned project nodes in one transaction; foreign nodes or relationships refuse the whole sync" },
@@ -107,6 +119,16 @@ function optionArguments(options, parsed) {
         return [value].flat().map(String).flatMap((entry) => entry.startsWith("-") ? [`${long}=${entry}`] : [long, entry]);
     });
 }
+/** The arguments, options and examples of a command in the form that pm registers. */
+export function registrationOf(name) {
+    const { options, ...rest } = SURFACES[name];
+    const flags = Object.entries(options).map(([option, description]) => {
+        const { long, placeholder } = splitOption(option);
+        return placeholder === undefined ? { long, description, value_type: "boolean" }
+            : { long, description, value_name: placeholder, value_type: "string", ...(long === "--filter" ? { repeatable: true } : {}) };
+    });
+    return { ...rest, flags };
+}
 /**
  * Register each command with its arguments, options and examples, so that `--help`
  * shows them and pm refuses an unknown option. pm then takes the options out of the
@@ -120,15 +142,10 @@ export function withCommandOptions(api) {
             const surface = SURFACES[command.name];
             if (surface === undefined)
                 return api.registerCommand(command);
-            const { options, ...rest } = surface;
-            const flags = Object.entries(options).map(([option, description]) => {
-                const { long, placeholder } = splitOption(option);
-                return placeholder === undefined ? { long, description, value_type: "boolean" }
-                    : { long, description, value_name: placeholder, value_type: "string", ...(long === "--filter" ? { repeatable: true } : {}) };
-            });
+            const { flags, ...rest } = registrationOf(command.name);
             // A view of the context: a copy would read its lazy properties before the command does.
             api.registerCommand({ ...rest, ...command, flags, run: (context) => command.run(Object.create(context, {
-                    args: { value: [...(context.args ?? []), ...optionArguments(options, context.options ?? {})] },
+                    args: { value: [...(context.args ?? []), ...optionArguments(surface.options, context.options ?? {})] },
                 })) });
         },
     };

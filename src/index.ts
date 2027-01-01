@@ -43,7 +43,7 @@ import {
 import type { ExtensionCommandReadOutput } from "@unbrained/pm-cli/sdk/authoring";
 import { runGraph, type GraphCommandOptions } from "@unbrained/pm-cli/sdk/graph";
 import { registerBlockerCuts } from "./blocker-cuts-command.ts";
-import { optionHelp, withCommandOptions } from "./command-options.ts";
+import { optionHelp, registrationOf, withCommandOptions } from "./command-options.ts";
 import { trackerTypes, withPackageTypes } from "./package-types.ts";
 export { minimalBlockerCuts } from "./blocker-cuts.ts";
 export type { BlockerCut, BlockerCutOptions, BlockerCutReceipt, BlockerCutRefusalCode, BlockerCutResult } from "./blocker-cuts.ts";
@@ -164,7 +164,7 @@ export type ServiceOverrideContext = {
 /** API surface the pm CLI host exposes to extensions for registration. */
 export type ExtensionApi = {
   registerCommand(command: RegisterCommand): void;
-  registerExporter(name: string, exporter: Exporter): void;
+  registerExporter(name: string, exporter: Exporter, options?: Pick<RegisterCommand, "description" | "arguments" | "flags" | "examples">): void;
   registerService(service: "output_format" | "error_format" | "help_format" | "lock_acquire" | "lock_release" | "history_append" | "item_store_write" | "item_store_delete" | "context_relevance", override: (context: ServiceOverrideContext) => unknown): void;
 };
 
@@ -3753,7 +3753,7 @@ export function activate(host: ExtensionApi): void {
   // export pipeline builds the workspace graph from a single
   // `pm list-all --json --include-body` call and renders it to one of six
   // offline formats (cypher | mermaid | dot | json | graphml | plantuml).
-  // No Neo4j required. Rich flags live on the canonical `pm pm-graph export`.
+  // No Neo4j required.
   const exporter: Exporter = async (ctx: ImportExportContext) => {
     const options = ctx.options ?? {};
 
@@ -3844,7 +3844,11 @@ export function activate(host: ExtensionApi): void {
     };
   };
 
-  api.registerExporter("graph-export", exporter);
+  // pm takes `--output graph.json` for two arguments unless the exporter declares the option.
+  api.registerExporter("graph-export", exporter, {
+    description: "Export the workspace graph through the exporter registry of pm, as JSON Graph by default.",
+    ...registrationOf("graph-export export"),
+  });
 }
 
 export default { activate };

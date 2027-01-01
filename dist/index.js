@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { createPmCliExpectedError, isPmCliExpectedError, EXIT_CODE, listAllItemMetadata, readSettings, resolveImplicitPmRoot, resolveWorkspaceRelationshipKindRegistry, resolveRuntimeStatusRegistry, } from "@unbrained/pm-cli/sdk";
 import { runGraph } from "@unbrained/pm-cli/sdk/graph";
 import { registerBlockerCuts } from "./blocker-cuts-command.js";
-import { optionHelp, withCommandOptions } from "./command-options.js";
+import { optionHelp, registrationOf, withCommandOptions } from "./command-options.js";
 import { trackerTypes, withPackageTypes } from "./package-types.js";
 export { minimalBlockerCuts } from "./blocker-cuts.js";
 const EXTENSION_VERSION = "2027.1.1";
@@ -3255,7 +3255,7 @@ export function activate(host) {
     // export pipeline builds the workspace graph from a single
     // `pm list-all --json --include-body` call and renders it to one of six
     // offline formats (cypher | mermaid | dot | json | graphml | plantuml).
-    // No Neo4j required. Rich flags live on the canonical `pm pm-graph export`.
+    // No Neo4j required.
     const exporter = async (ctx) => {
         const options = ctx.options ?? {};
         const rawFormat = String(readExportOption(options, "format") ?? "json").toLowerCase();
@@ -3326,7 +3326,11 @@ export function activate(host) {
             output,
         };
     };
-    api.registerExporter("graph-export", exporter);
+    // pm takes `--output graph.json` for two arguments unless the exporter declares the option.
+    api.registerExporter("graph-export", exporter, {
+        description: "Export the workspace graph through the exporter registry of pm, as JSON Graph by default.",
+        ...registrationOf("graph-export export"),
+    });
 }
 export default { activate };
 //# sourceMappingURL=index.js.map

@@ -58,7 +58,7 @@ export type ServiceOverrideContext = {
 /** API surface the pm CLI host exposes to extensions for registration. */
 export type ExtensionApi = {
     registerCommand(command: RegisterCommand): void;
-    registerExporter(name: string, exporter: Exporter): void;
+    registerExporter(name: string, exporter: Exporter, options?: Pick<RegisterCommand, "description" | "arguments" | "flags" | "examples">): void;
     registerService(service: "output_format" | "error_format" | "help_format" | "lock_acquire" | "lock_release" | "history_append" | "item_store_write" | "item_store_delete" | "context_relevance", override: (context: ServiceOverrideContext) => unknown): void;
 };
 /** A node in the workspace dependency graph (an item or a facet). */

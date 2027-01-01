@@ -1,0 +1,26 @@
+id: pm-graph-exporter-options
+title: pm graph-export export takes --output only with an equals sign and hides its options
+description: "The README shows pm graph-export export --output adapter.json --json. It ends with exit code 2 and \"Too many arguments\": the exporter does not declare its options, so pm takes the option and its value for two arguments. Help and contracts list no option, and a misspelled option is ignored or becomes the name of the file."
+type: Issue
+status: closed
+priority: 2
+tags[1]: first-use
+created_at: "2027-01-01T11:14:39.492Z"
+updated_at: "2027-01-01T11:21:59.572Z"
+closed_at: "2027-01-01T11:21:56.598Z"
+completed_at: "2027-01-01T11:21:56.598Z"
+author: claude-orchestrator
+estimated_minutes: 45
+acceptance_criteria: "Each option works with a space and with =, is listed by --help and pm contracts, and an unknown option is refused."
+resolution: "The exporter registers its file argument and the options of pm pm-graph export, with its own descriptions where its defaults differ."
+expected_result: pm graph-export export --output adapter.json writes the file.
+actual_result: "Exit code 2: Too many arguments for extension command 'graph-export export': adapter.json."
+files[4]{path,scope}:
+  README.md,project
+  src/command-options.ts,project
+  src/index.ts,project
+  test/command-options.test.ts,project
+tests[1]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,source_ref}}:
+  node --test test/command-options.test.ts,project,600,claude-orchestrator,"2027-01-01T11:14:53.701Z",local_mutation,fix/declared-options
+close_reason: The README command writes its file from the packed package in an empty project; the new test fails with the build of main; 97 tests of the seven affected files pass.
+body: ""
