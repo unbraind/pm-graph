@@ -924,18 +924,14 @@ function edgeAllowed(type, filter) {
     return type !== TAG_REL_TYPE && !FACET_REL_TYPES.has(type);
 }
 /**
- * Restrict a graph to the connected neighborhood of `rootId` within `depth`
- * hops (treating relationships as undirected for reachability), and optionally
- * drop finished items. Returns a new graph with consistently pruned nodes and
- * relationships. When `rootId` is undefined, only the edge/closed filters
- * apply.
+ * Apply the edge and item filters, then scope to the undirected neighborhood
+ * when `rootId` is set. Workspace items and the root stay without a
+ * relationship; other nodes stay only as endpoints of one.
  */
 function shapeGraph(graph, opts) {
     // 1. Filter relationships by the --edges selector first.
     let relationships = graph.relationships.filter((r) => edgeAllowed(r.type, opts.edges));
-    // 2. Optionally drop PmItem nodes that fail --filter type=.../status=... and/or
-    // finished items (facets/external nodes are kept). Both selectors feed
-    // a single `dropped` set so their node/edge pruning happens in one pass.
+    // 2. Collect items excluded by --filter or by the finished status rule.
     const dropped = new Set();
     let nodes = graph.nodes;
     if (opts.filter && opts.filter.length > 0) {
@@ -983,6 +979,12 @@ function shapeGraph(graph, opts) {
         nodes = nodes.filter((n) => reachable.has(n.id));
         relationships = relationships.filter((r) => reachable.has(r.from) && reachable.has(r.to));
     }
+    const endpoints = new Set();
+    for (const { from, to } of relationships) {
+        endpoints.add(from);
+        endpoints.add(to);
+    }
+    nodes = nodes.filter((node) => node.labels.includes("PmItem") || endpoints.has(node.id) || node.id === opts.rootId);
     return { ...graph, nodes, relationships };
 }
 /** Escape a string for a Mermaid node label inside `["..."]`. */

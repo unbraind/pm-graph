@@ -1,0 +1,13 @@
+id: pm-graph-neo4j-test-setup-timeout
+title: Keep the Neo4j connection-error test deadline independent of tracker setup
+description: "The query connection-error test in test/command-surface.test.ts times out at its 5-second deadline on a loaded host, including on main with the pinned SDK and Node 24. The test deadline includes temporary tracker initialization. A full command-surface run then reported missing Neo4j configuration in the following sync test; the narrower main run timed out in query and passed sync. Reproduce with node --test --test-name-pattern=\"(query|sync) with Neo4j env vars set reaches\" test/command-surface.test.ts after putting the pinned pm CLI on PATH. Bound the deliberate connection attempt independently of fixture startup and verify environment restoration after cancellation."
+type: Issue
+status: open
+priority: 3
+tags[2]: neo4j,tests
+created_at: "2027-01-01T01:30:27.920Z"
+updated_at: "2027-01-01T01:30:29.532Z"
+author: codex-agent
+files[1]{path,scope}:
+  test/command-surface.test.ts,project
+body: ""

@@ -2,11 +2,32 @@ id: pm-graph-deps-without-facets
 title: An export with --edges deps still draws facet nodes that have no edge
 description: "pm pm-graph export --format mermaid --edges deps draws type:task, status:open and similar facet nodes beside the items, although --edges deps removes every edge that leads to them. The reader sees boxes without a connection."
 type: Issue
-status: open
+pm_format_version: 2
+status: closed
 priority: 3
 tags[2]: export,readability
 created_at: "2026-12-31T18:30:26.592Z"
-updated_at: "2026-12-31T18:30:26.592Z"
+updated_at: "2027-01-01T01:47:55.645Z"
+closed_at: "2027-01-01T01:47:55.607Z"
+completed_at: "2027-01-01T01:47:55.607Z"
 author: claude-orchestrator
 acceptance_criteria: With --edges deps the picture has only items; items without a dependency stay visible. --edges tags and all are unchanged.
+resolution: One filter at the end of the graph selection.
+expected_result: No facet node without an edge.
+actual_result: "No facet node without an edge in mermaid, dot, json, graphml, plantuml and cypher."
+comments[4]{created_at,author,text}:
+  "2027-01-01T01:19:45.139Z",codex-agent,Trace canonical and adapter exports through their shared graph shaping step. Capture existing output before changing node selection and verify the packed CLI.
+  "2027-01-01T01:21:52.198Z",codex-agent,"Both export entry points pass through shapeGraph. Tags-only exports on main already contain disconnected type and status boxes, and item filters can strand facets with all edges selected. Preserve exact output where every facet still has an edge and remove the disconnected nodes from the shared graph before rendering."
+  "2027-01-01T01:31:36.141Z",codex-agent,"The snapshot-linked SDK command passed 18 export tests. V8 exercised all 22 changed source lines and 10 reported branches. Typecheck, lint, duplication and docstrings passed. Fresh npm installs of the main and candidate tarballs verified all six formats and structured output. The dependency sample went from 9 nodes to 4 items and kept both edges, including an isolated item in the picture. GraphML bytes matched main for all edges and for the connected rooted tags example. The separate main-branch Neo4j test deadline is tracked in pm-graph-neo4j-test-setup-timeout."
+  "2027-01-01T01:47:53.150Z",claude-orchestrator,"Simplified: one filter keeps items, endpoints of a relationship and the requested root. The existing test of --edges tags is kept beside the new ones."
+files[4]{path,scope}:
+  dist/index.js,project
+  dist/index.js.map,project
+  src/index.ts,project
+  test/command-surface.test.ts,project
+tests[1]{command,scope,timeout_seconds,pm_context_mode,workspace_context_mode,provenance{author,created_at,source_kind,source_ref},updated_by,updated_at}:
+  "npm run build && npm run build:test && PATH=\"$PWD/node_modules/.bin:$PATH\" node --test --test-name-pattern=export test/command-surface.test.ts",project,600,none,snapshot,codex-agent,"2027-01-01T01:25:49.152Z",local_mutation,fix/deps-without-facets,codex-agent,"2027-01-01T01:29:59.493Z"
+docs[1]{path,scope}:
+  README.md,project
+close_reason: With --edges deps every export format has only items and the targets of dependencies; items without a dependency stay. Tests cover all six formats.
 body: ""

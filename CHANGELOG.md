@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- An export with --edges deps still draws facet nodes that have no edge ([pm-graph-deps-without-facets](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-deps-without-facets.toon))
 - The graph exporter ignores its file argument and an empty NEO4J_USER hides NEO4J_USERNAME ([pm-graph-export-file-argument](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-export-file-argument.toon))
 
 ### Other
