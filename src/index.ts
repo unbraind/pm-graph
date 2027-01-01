@@ -682,6 +682,11 @@ function facetNodeId(kind: string, value: string): string {
   return `${kind}:${value.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-")}`;
 }
 
+/** Represent a dependency target missing from the workspace. */
+function externalItemNode(id: string): GraphNode {
+  return { id, labels: ["ExternalPmItem"], properties: { id, title: id, type: "ExternalPmItem" } };
+}
+
 /**
  * Build a workspace graph (nodes + relationships) from pm item metadata.
  *
@@ -720,11 +725,7 @@ export function graphFromItems(
     if (relationshipKeys.has(key)) return;
     relationshipKeys.add(key);
     if (!nodesById.has(to) && !itemIds.has(to)) {
-      addNode({
-        id: to,
-        labels: ["ExternalPmItem"],
-        properties: { id: to, title: to, type: "ExternalPmItem" },
-      });
+      addNode(externalItemNode(to));
     }
     relationships.push({ from, to, type, properties });
   };
@@ -1158,11 +1159,9 @@ function edgeAllowed(type: string, filter: EdgeFilter): boolean {
 }
 
 /**
- * Restrict a graph to the connected neighborhood of `rootId` within `depth`
- * hops (treating relationships as undirected for reachability), and optionally
- * drop finished items. Returns a new graph with consistently pruned nodes and
- * relationships. When `rootId` is undefined, only the edge/closed filters
- * apply.
+ * Apply the edge and item filters, then scope to the undirected neighborhood
+ * when `rootId` is set. Keep isolated workspace items and retain other nodes
+ * only as endpoints of surviving relationships.
  */
 function shapeGraph(
   graph: Graph,
@@ -1171,9 +1170,7 @@ function shapeGraph(
   // 1. Filter relationships by the --edges selector first.
   let relationships = graph.relationships.filter((r) => edgeAllowed(r.type, opts.edges));
 
-  // 2. Optionally drop PmItem nodes that fail --filter type=.../status=... and/or
-  // finished items (facets/external nodes are kept). Both selectors feed
-  // a single `dropped` set so their node/edge pruning happens in one pass.
+  // 2. Collect items excluded by --filter or by the finished status rule.
   const dropped = new Set<string>();
   let nodes = graph.nodes;
   if (opts.filter && opts.filter.length > 0) {
@@ -1222,6 +1219,18 @@ function shapeGraph(
     relationships = relationships.filter((r) => reachable.has(r.from) && reachable.has(r.to));
   }
 
+  const endpoints = new Set<string>();
+  for (const { from, to } of relationships) {
+    endpoints.add(from);
+    endpoints.add(to);
+  }
+  nodes = nodes.flatMap((node) => {
+    if (node.labels.includes("PmItem")) return [node];
+    if (!endpoints.has(node.id)) return [];
+    // A structural reference can have the same ID as a generated facet.
+    if (opts.edges === "deps" && node.labels.includes("PmFacet")) return [externalItemNode(node.id)];
+    return [node];
+  });
   return { ...graph, nodes, relationships };
 }
 

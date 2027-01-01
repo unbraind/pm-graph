@@ -62,6 +62,21 @@ pm pm-graph export --format graphml --output graph.graphml
 pm pm-graph export --format plantuml --output graph.puml
 ```
 
+The Mermaid dependency export prints this diagram body after its styling directive. Tasks without dependencies also appear.
+
+```text
+graph TD
+  subgraph pm_canvas[" "]
+  n_demo_build["<span class='pm-strip'>demo-build · Task · P2</span><br/><span class='pm-title'>Build the endpoint</span><br/><span class='pm-chip pm-status-in_progress'>in_progress</span>"]
+  n_demo_design["<span class='pm-strip'>demo-design · Task · P2</span><br/><span class='pm-title'>Design the API</span><br/><span class='pm-chip pm-status-open'>open</span>"]
+  n_demo_docs["<span class='pm-strip'>demo-docs · Task · P2</span><br/><span class='pm-title'>Write the guide</span><br/><span class='pm-chip pm-status-blocked'>blocked</span>"]
+
+  n_demo_build -->|BLOCKED_BY| n_demo_design
+  n_demo_docs -->|BLOCKED_BY| n_demo_build
+  end
+  style pm_canvas stroke:none
+```
+
 Shape the exported graph (works with and without `--format`; once any shaping flag is used, closed/canceled items are excluded unless `--include-closed` is set):
 
 ```bash
@@ -70,17 +85,17 @@ pm pm-graph export --format dot --root demo-build --depth 2
 pm pm-graph export --format dot --filter type=Task --filter status=open,in_progress
 ```
 
-The first command keeps only the connections to tags; the items stay in the picture. The second shows everything within two steps of `demo-build`, in both directions. The
+The first command keeps the items and their connected tags. The second shows everything within two steps of `demo-build`, in both directions. The
 third shows tasks that are open or in progress.
 
 | Flag | Values | Default | Description |
 |---|---|---|---|
 | `--format` | `cypher` \| `mermaid` \| `dot` \| `json` \| `graphml` \| `plantuml` | graph object | Output format. `mermaid` emits a `graph TD` flowchart; `dot` emits Graphviz `digraph`; `json` emits a JSON Graph (`nodes`/`edges`) document; `cypher` reuses the parameterized Neo4j import statements; `graphml` emits a valid GraphML XML document for yEd / Gephi / NetworkX; `plantuml` emits a `@startuml`…`@enduml` object diagram. |
 | `--output <file>` | path | — | Write the rendered format to this file instead of stdout (requires `--format`). |
-| `--edges <deps\|tags\|all>` | `deps` \| `tags` \| `all` | `all` | `deps` keeps dependency/structural edges (`BLOCKED_BY`, `CHILD_OF`, dependency kinds); `tags` keeps only `TAGGED_WITH`; `all` keeps everything including facet edges. |
+| `--edges <deps\|tags\|all>` | `deps` \| `tags` \| `all` | `all` | `deps` keeps items and dependency/structural edges (`BLOCKED_BY`, `CHILD_OF`, dependency kinds). `tags` keeps `TAGGED_WITH` edges. `all` allows every edge kind. Shaped exports include facets and tags only when a surviving edge connects them. |
 | `--root <id>` | item id | — | Restrict the graph to the neighborhood around this node. |
 | `--depth <n>` | non-negative integer | unlimited | Max hops from `--root` (undirected). Requires `--root`. |
-| `--filter type=...\|status=...` | `key=value[,value]` (repeatable) | — | Keep only PmItem nodes matching the given `type`/`status`. Values for the same key are ORed (including repeated flags); distinct keys are ANDed. Non-item nodes (facets/tags) are always kept. Case-insensitive. |
+| `--filter type=...\|status=...` | `key=value[,value]` (repeatable) | — | Keep only PmItem nodes matching the given `type`/`status`. Values for the same key are ORed (including repeated flags); distinct keys are ANDed. Case-insensitive. |
 | `--include-closed` | flag | off (when shaping) | Keep `closed`/`canceled` items once a shaping flag (`--edges`/`--root`/`--depth`/`--filter`) is used. On its own it is a no-op: calls without shaping flags keep the full legacy graph, closed items included. |
 
 ### `pm pm-graph cypher`
@@ -291,7 +306,7 @@ The following commands analyze the workspace dependency graph **entirely offline
 
 Cycles, the critical path, the execution order and the dependency depth use only the relations that say what has to be done first, as pm itself decides (`blocked_by`, `blocks` and order relations that a package defines). A parent or a related item is not such a relation: an epic that waits for its own part is no cycle, neither here nor in `pm validate`.
 
-Closed/canceled items, and those in a finished status of your own (`pm schema add-status shipped --role terminal`), are excluded by default; pass `--include-closed` to keep them. `analyze`, `cycles`, `critical-path`, and `topo-sort` also accept `--root <id>` / `--depth <n>` to scope the analysis to a neighborhood. `analyze`, `cycles`, `critical-path`, `topo-sort`, `path`, `impact`, and `explain` accept `--filter type=...|status=...` to keep only items matching the given type/status (same-key values are ORed; distinct keys are ANDed); non-item nodes (facets/tags) are always kept. `cycles` and `critical-path` additionally accept `--format <text|mermaid|graphml|dot>` (default `text`) to render the relevant subgraph as a diagram for docs — `dot` emits a Graphviz `digraph` consumable by `dot`, `neato`, etc.
+Closed/canceled items, and those in a finished status of your own (`pm schema add-status shipped --role terminal`), are excluded by default; pass `--include-closed` to keep them. `analyze`, `cycles`, `critical-path`, and `topo-sort` also accept `--root <id>` / `--depth <n>` to scope the analysis to a neighborhood. `analyze`, `cycles`, `critical-path`, `topo-sort`, `path`, `impact`, and `explain` accept `--filter type=...|status=...` to keep only items matching the given type/status (same-key values are ORed, distinct keys are ANDed). `cycles` and `critical-path` additionally accept `--format <text|mermaid|graphml|dot>` (default `text`) to render the relevant subgraph as a diagram for docs — `dot` emits a Graphviz `digraph` consumable by `dot`, `neato`, etc.
 
 The host dependency contract stores `A --blocked_by--> B` and `B --blocks--> A`
 as the same prerequisite: A waits for B. Offline analytics read `BLOCKS`, and
