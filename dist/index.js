@@ -488,10 +488,6 @@ function relationshipTarget(dep) {
 function facetNodeId(kind, value) {
     return `${kind}:${value.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-")}`;
 }
-/** Represent a dependency target missing from the workspace. */
-function externalItemNode(id) {
-    return { id, labels: ["ExternalPmItem"], properties: { id, title: id, type: "ExternalPmItem" } };
-}
 /**
  * Build a workspace graph (nodes + relationships) from pm item metadata.
  *
@@ -525,7 +521,11 @@ export function graphFromItems(items, workspace, depsByItem, options = {}) {
             return;
         relationshipKeys.add(key);
         if (!nodesById.has(to) && !itemIds.has(to)) {
-            addNode(externalItemNode(to));
+            addNode({
+                id: to,
+                labels: ["ExternalPmItem"],
+                properties: { id: to, title: to, type: "ExternalPmItem" },
+            });
         }
         relationships.push({ from, to, type, properties });
     };
@@ -925,8 +925,8 @@ function edgeAllowed(type, filter) {
 }
 /**
  * Apply the edge and item filters, then scope to the undirected neighborhood
- * when `rootId` is set. Keep isolated workspace items and retain other nodes
- * only as endpoints of surviving relationships.
+ * when `rootId` is set. Workspace items and the root stay without a
+ * relationship; other nodes stay only as endpoints of one.
  */
 function shapeGraph(graph, opts) {
     // 1. Filter relationships by the --edges selector first.
@@ -984,16 +984,7 @@ function shapeGraph(graph, opts) {
         endpoints.add(from);
         endpoints.add(to);
     }
-    nodes = nodes.flatMap((node) => {
-        if (node.labels.includes("PmItem"))
-            return [node];
-        if (!endpoints.has(node.id))
-            return [];
-        // A structural reference can have the same ID as a generated facet.
-        if (opts.edges === "deps" && node.labels.includes("PmFacet"))
-            return [externalItemNode(node.id)];
-        return [node];
-    });
+    nodes = nodes.filter((node) => node.labels.includes("PmItem") || endpoints.has(node.id) || node.id === opts.rootId);
     return { ...graph, nodes, relationships };
 }
 /** Escape a string for a Mermaid node label inside `["..."]`. */

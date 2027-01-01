@@ -198,7 +198,7 @@ test("export --edges deps renders only items, including an isolated item, in eve
   });
 });
 
-test("export --edges deps keeps missing dependency targets as item references even when their IDs match facets", { skip: !pmAvailable }, async () => {
+test("export --edges deps keeps missing dependency targets, also as the only node around the root", { skip: !pmAvailable }, async () => {
   await withCommandWorkspace("pmg-cmd-", async ({ ws, harness, pmRoot }) => {
     createItem(ws, "Alpha");
     createItem(ws, "Beta");
@@ -208,12 +208,13 @@ test("export --edges deps keeps missing dependency targets as item references ev
     };
     const source = (await run()).nodes.filter(({ labels }) => labels.includes("PmItem")).at(-1)!;
     const client = new PmClient({ cwd: ws, pmRoot, noExtensions: true });
-    await client.update(source.id, { blockedBy: "type:task", dep: ["id=missing,kind=related_to,source_kind=external"] });
+    await client.update(source.id, { dep: ["id=missing,kind=related_to,source_kind=external"] });
 
     const graph = await run("--edges", "deps");
-    assert.deepEqual(graph.nodes.filter(({ labels }) => labels.includes("ExternalPmItem")).map(({ id }) => id).sort(), ["missing", "type:task"]);
+    assert.deepEqual(graph.nodes.filter(({ labels }) => labels.includes("ExternalPmItem")).map(({ id }) => id), ["missing"]);
     assert.ok(graph.nodes.every(({ labels }) => !labels.includes("PmFacet")));
-    assert.deepEqual(graph.relationships.map(({ from, to }) => [from, to]), [[source.id, "type:task"], [source.id, "missing"]]);
+    assert.deepEqual(graph.relationships.map(({ from, to }) => [from, to]), [[source.id, "missing"]]);
+    assert.deepEqual((await run("--edges", "deps", "--root", "missing", "--depth", "0")).nodes.map(({ id }) => id), ["missing"]);
   });
 });
 
@@ -229,7 +230,7 @@ test("export removes tag and other facet nodes when their last selected edge is 
       [["--edges", "all"], [active, "type:task", "status:open", "tag:backend"], 3],
       [["--filter", "type=Task", "--include-closed"], [active, "type:task", "status:open", "tag:backend"], 3],
       [["--filter", "status=closed", "--include-closed"], [closed, "type:issue", "status:closed", "tag:retired"], 3],
-      [["--root", "tag:backend", "--depth", "0"], [], 0],
+      [["--root", "tag:backend", "--depth", "0"], ["tag:backend"], 0],
     ] as const) {
       const output = path.join(ws, "shaped.json");
       const { result } = await harness.runCommand({
@@ -253,12 +254,31 @@ test("export removes tag and other facet nodes when their last selected edge is 
   });
 });
 
-test("guards existing bytes for --edges all and a rooted --edges tags export with connected facets", { skip: !pmAvailable }, async () => {
+test("export --edges tags keeps only TAGGED_WITH edges", { skip: !pmAvailable }, async () => {
   await withCommandWorkspace("pmg-cmd-", async ({ ws, harness, pmRoot }) => {
     const a = createItem(ws, "Alpha");
     createItem(ws, "Beta", a);
+    // Add a tag to Alpha so a TAGGED_WITH edge exists alongside the structural
+    // BLOCKED_BY edge (Beta -> Alpha) and the facet edges (HAS_TYPE/HAS_STATUS).
     pm(ws, ["update", a, "--tags", "backend"]);
+    const res = await harness.runCommand({
+      command: "pm-graph export",
+      args: ["--format", "mermaid", "--edges", "tags"],
+      pmRoot,
+    }) as CmdResult;
+    const raw = (res.result as { __pmGraphRawOutput: string }).__pmGraphRawOutput;
+    assert.ok(raw.includes("TAGGED_WITH"), "tag edge kept by --edges tags");
+    // deps (BLOCKED_BY) and facets (HAS_TYPE/HAS_STATUS) are dropped by the
+    // tags filter, so none of their relationship labels survive in the output.
+    assert.doesNotMatch(raw, /BLOCKED_BY|HAS_TYPE|HAS_STATUS/, "structural and facet edges dropped");
+  });
+});
+
+test("guards existing bytes for --edges all and a rooted --edges tags export with connected facets", { skip: !pmAvailable }, async () => {
+  await withCommandWorkspace("pmg-cmd-", async ({ ws, harness, pmRoot }) => {
     const format = "graphml";
+    const a = createItem(ws, "Alpha", createItem(ws, "Beta"));
+    pm(ws, ["update", a, "--tags", "backend"]);
     const full = await runExportRaw(harness, pmRoot, format);
     const res = await harness.runCommand({
       command: "pm-graph export", args: ["--format", format, "--edges", "all"], pmRoot,
