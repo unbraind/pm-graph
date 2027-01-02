@@ -49,7 +49,7 @@ export { minimalBlockerCuts } from "./blocker-cuts.ts";
 export type { BlockerCut, BlockerCutOptions, BlockerCutReceipt, BlockerCutRefusalCode, BlockerCutResult } from "./blocker-cuts.ts";
 export type { BlockerCutCommandRefusal } from "./blocker-cuts-command.ts";
 
-const EXTENSION_VERSION = "2027.1.1";
+const EXTENSION_VERSION = "2027.1.2";
 
 // ---------------------------------------------------------------------------
 // Error contract
