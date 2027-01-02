@@ -70,7 +70,7 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "peerDependencies": {
-    "@unbrained/pm-cli": ">=2026.10.13"
+    "@unbrained/pm-cli": ">=2026.11.23"
   },
   "engines": {
     "node": ">=22.18.0"

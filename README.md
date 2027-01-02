@@ -707,7 +707,7 @@ older blunt `pm history-repair --all` remains available as a lower-level primiti
 
 ## Universal read output controls
 
-Requires pm CLI/SDK **2026.10.13 or later**. Read commands accept the host's
+Requires pm CLI/SDK **2026.11.23 or later**. Read commands accept the host's
 `--output-include`, `--output-limit`, `--output-budget`, `--output-format`,
 `--output-session`, `--output-cursor`, and `--output-row-contract` controls.
 Use `pm contracts --command "pm-graph export" --full` to discover the row paths.

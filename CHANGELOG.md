@@ -4,7 +4,12 @@
 
 ### Fixed
 
+- Name pm 2026.11.23 as the oldest supported version ([pm-graph-minimum-pm](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-minimum-pm.toon))
 - pm graph-export export takes --output only with an equals sign and hides its options ([pm-graph-exporter-options](https://github.com/unbraind/pm-graph/blob/main/.agents/pm/issues/pm-graph-exporter-options.toon))
+
+### Dependencies
+
+- Bump pm-brand ([#317](https://github.com/unbraind/pm-graph/pull/317))
 
 ## 2027.1.1 - 2027-01-01
 
